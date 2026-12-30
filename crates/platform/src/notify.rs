@@ -89,12 +89,55 @@ fn read(known: &[Note]) -> Option<Vec<Note>> {
     notes(&Db::open(&database()?)?, crate::util::now(), crate::privacy::boot() as i64, known)
 }
 fn notes(db: &Db, now: i64, booted: i64, known: &[Note]) -> Option<Vec<Note>> {
+    // The table is the same idea on Windows 10 and 11, but not the same columns in every build: older Windows 10
+    // has no `BootId`/`ExpiresOnReboot` pair to ask about, some builds name the group column differently, and the
+    // sender's display name lives in `HandlerAssets` rather than the registry. So ask the database what it has
+    // and build the question from that, instead of failing the whole list over one missing column.
+    let columns = |table: &str| -> Vec<String> {
+        let sql = std::ffi::CString::new(format!("PRAGMA table_info({table})")).unwrap_or_default();
+        db.rows(&sql, 0).unwrap_or_default().into_iter().filter_map(|r| r.into_iter().nth(1)).collect()
+    };
+    let has = |cols: &[String], name: &str| cols.iter().any(|c| c.eq_ignore_ascii_case(name));
+    let ncols = columns("Notification");
+    let hcols = columns("NotificationHandler");
+    if !has(&ncols, "Id") || !has(&ncols, "Payload") || !has(&hcols, "PrimaryId") {
+        return None;
+    }
+    let pick = |cols: &[String], alias: &str, name: &str, fallback: &str| {
+        if has(cols, name) {
+            format!("{alias}.\"{name}\"")
+        } else {
+            fallback.to_string()
+        }
+    };
     // One that has run out stays there for a while. Some are only good until Windows starts anew.
-    const ALL: &CStr = c"SELECT n.Id, n.Payload, h.PrimaryId, n.ArrivalTime, CASE WHEN n.ExpiresOnReboot IN (1, 'TRUE') THEN n.BootId END, n.\"Group\", n.Tag FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Type = 'toast' AND (coalesce(n.ExpiryTime, 0) = 0 OR n.ExpiryTime > ?1)";
+    let boot = if has(&ncols, "ExpiresOnReboot") && has(&ncols, "BootId") { "CASE WHEN n.ExpiresOnReboot IN (1, 'TRUE', 'true') THEN n.BootId END" } else { "NULL" };
+    let expiry = if has(&ncols, "ExpiryTime") { "(coalesce(n.ExpiryTime, 0) = 0 OR n.ExpiryTime > ?1)" } else { "1" };
+    let kind = if has(&ncols, "Type") { "lower(n.Type) = 'toast'" } else { "1" };
+    let sql = format!(
+        "SELECT n.Id, n.Payload, h.PrimaryId, {}, {boot}, {}, {} FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE {kind} AND {expiry}",
+        pick(&ncols, "n", "ArrivalTime", "0"),
+        pick(&ncols, "n", "Group", "NULL"),
+        pick(&ncols, "n", "Tag", "NULL"),
+    );
+    let sql = std::ffi::CString::new(sql).ok()?;
+    // What the sender calls itself, when Windows wrote it down. On Windows 10 this is often the only name there
+    // is for a desktop program, whose id is a path or a bare exe name.
+    let names: std::collections::HashMap<String, String> = if has(&columns("HandlerAssets"), "AssetKey") {
+        db.rows(c"SELECT h.PrimaryId, a.AssetValue FROM HandlerAssets a JOIN NotificationHandler h ON h.RecordId = a.HandlerId WHERE a.AssetKey = 'DisplayName'", 0)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|r| <[String; 2]>::try_from(r).ok())
+            .filter(|[_, name]| !name.trim().is_empty() && !name.starts_with("ms-resource:") && !name.starts_with('@'))
+            .map(|[id, name]| (id, name))
+            .collect()
+    } else {
+        Default::default()
+    };
     // What the sender gave apart from the text, which then only says `{name}` in that place.
     const VALUES: &CStr = c"SELECT Key, Value FROM NotificationData WHERE NotificationId = ?1";
     let mut out = vec![];
-    for row in db.rows(ALL, (now + EPOCH) * SECOND)? {
+    for row in db.rows(&sql, (now + EPOCH) * SECOND)? {
         let [id, xml, sender, at, boot, group, tag] = <[String; 7]>::try_from(row).ok()?;
         // The clock may have been set a little since then.
         if boot.parse::<i64>().is_ok_and(|b| b != 0 && b.saturating_add(300 * SECOND) < booted) {
@@ -106,9 +149,16 @@ fn notes(db: &Db, now: i64, booted: i64, known: &[Note]) -> Option<Vec<Note>> {
         let values: Vec<(String, String)> = values.into_iter().filter_map(|r| <[String; 2]>::try_from(r).ok()).map(|[k, v]| (k, v)).collect();
         let mut lines = lines(&xml, &values);
         let title = if lines.is_empty() { String::new() } else { lines.remove(0) };
+        let app = known
+            .iter()
+            .find(|n| n.aumid == sender)
+            .map(|n| n.app.clone())
+            .filter(|name| !name.is_empty())
+            .or_else(|| names.get(&sender).cloned())
+            .unwrap_or_else(|| crate::apps::sender_name(&sender));
         out.push(Note {
             id,
-            app: known.iter().find(|n| n.aumid == sender).map_or_else(|| crate::apps::sender_name(&sender), |n| n.app.clone()),
+            app,
             click: session(&sender, &group).map(Click::Open).or_else(|| click_named(&xml, &tag)),
             aumid: sender,
             title,
@@ -351,6 +401,26 @@ mod tests {
         }
         let all = notes(&db, 1000, 500 * SECOND, &[]).unwrap();
         assert_eq!(all.iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), ["Jan", "Ola", "{who}", "{who}"]);
+    }
+
+    #[test]
+    fn the_windows_10_list_is_read_too() {
+        // Older Windows 10: no BootId, ExpiresOnReboot, Group or Tag, and the sender's name is in HandlerAssets.
+        let db = Db::open(std::path::Path::new(":memory:")).unwrap();
+        for sql in [
+            c"CREATE TEMP TABLE NotificationHandler (RecordId, PrimaryId)",
+            c"CREATE TEMP TABLE Notification (Id, HandlerId, Type, Payload, ExpiryTime, ArrivalTime)",
+            c"CREATE TEMP TABLE HandlerAssets (HandlerId, AssetKey, AssetValue)",
+            c"INSERT INTO NotificationHandler VALUES (1, 'C:\\Apps\\Mail.exe')",
+            c"INSERT INTO HandlerAssets VALUES (1, 'DisplayName', 'Mail')",
+            c"INSERT INTO Notification VALUES (7, 1, 'toast', '<toast><visual><binding><text>Hello</text><text>from Windows 10</text></binding></visual></toast>', NULL, (900 + 11644473600) * 10000000)",
+            c"INSERT INTO Notification VALUES (8, 1, 'badge', '<badge/>', NULL, (900 + 11644473600) * 10000000)",
+        ] {
+            db.rows(sql, 0).unwrap();
+        }
+        let all = notes(&db, 1000, 0, &[]).unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!((all[0].id, all[0].app.as_str(), all[0].title.as_str(), all[0].body.as_str(), all[0].at), (7, "Mail", "Hello", "from Windows 10", 900));
     }
 
     #[test]

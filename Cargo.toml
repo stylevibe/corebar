@@ -3,11 +3,11 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.7.3"
+version = "0.7.4"
 edition = "2021"
 rust-version = "1.90"
 license = "GPL-3.0-only"
-authors = ["Smooth contributors"]
+authors = ["CORE Bar contributors"]
 
 [workspace.dependencies]
 smooth-shapes = { path = "crates/shapes" }

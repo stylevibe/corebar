@@ -585,6 +585,9 @@ fn is_fullscreen_window(class: &str, style: WINDOW_STYLE, zoomed: bool, r: RECT,
             | "Windows.UI.Core.CoreWindow"
             | "ForegroundStaging"
             | "MultitaskingViewFrame"
+            // Windows 10: the light-dismiss shade behind Start, Search and the Action Center. Their
+            // panels themselves are CoreWindows, already above.
+            | "Shell_LightDismissOverlay"
     ) {
         return false;
     }
@@ -710,10 +713,14 @@ pub fn fills(h: isize, monitor: isize) -> bool {
     }
 }
 fn is_shell_overlay(class: &str, exe: &str) -> bool {
-    if matches!(class, "MultitaskingViewFrame" | "XamlExplorerHostIslandWindow" | "ForegroundStaging") {
+    if matches!(class, "MultitaskingViewFrame" | "XamlExplorerHostIslandWindow" | "ForegroundStaging" | "Shell_LightDismissOverlay") {
         return true;
     }
-    is_start_host(exe) || file_stem(exe).eq_ignore_ascii_case("ShellExperienceHost")
+    // Windows 11 hosts Start and Search in their own programs. Windows 10 puts the Action Center, the
+    // calendar and the volume bubble in ShellExperienceHost, Search in SearchUI (later SearchApp), and the
+    // emoji and touch keyboard in TextInputHost. All of them are Windows showing a panel for a moment, and
+    // the bar must neither hide for them nor count them as a program in front.
+    is_start_host(exe) || ["ShellExperienceHost", "TextInputHost"].iter().any(|n| file_stem(exe).eq_ignore_ascii_case(n))
 }
 fn is_start_host(exe: &str) -> bool {
     ["StartMenuExperienceHost", "SearchHost", "SearchApp", "SearchUI"].iter().any(|n| file_stem(exe).eq_ignore_ascii_case(n))
@@ -867,7 +874,9 @@ fn is_banner(h: HWND) -> bool {
     }
 }
 fn banner_wide(w: i32, dpi: u32) -> bool {
-    (w * 96 - 396 * dpi as i32).abs() <= 2 * 96
+    // The banner is 396 wide on Windows 11 and 364 on Windows 10. The Action Center beside it is wider on
+    // both, which is how the two are told apart.
+    [396, 364].iter().any(|wide| (w * 96 - wide * dpi as i32).abs() <= 2 * 96)
 }
 fn put(h: HWND, x: i32, y: i32) {
     let _ = unsafe { SetWindowPos(h, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) };

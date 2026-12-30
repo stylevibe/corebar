@@ -47,4 +47,7 @@ pub mod wheel;
 pub use smooth_shapes::{color, geom, rect, Rect};
 
 /// The one place the product name lives.
-pub const APP: &str = "Smooth";
+pub const APP: &str = "CORE Bar";
+/// What it was called before the rebrand. Only for finding settings, the startup entry and the
+/// installed copy an older version left behind, so they can be taken over instead of duplicated.
+pub const OLD_APP: &str = "Smooth";

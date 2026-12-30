@@ -36,7 +36,7 @@ pub fn program() -> Option<String> {
 }
 /// A file with settings, to write into or to read from.
 pub fn settings(save: bool) -> Option<String> {
-    let (kind, suggest) = if save { (&FileSaveDialog, w!("Smooth.toml")) } else { (&FileOpenDialog, PCWSTR::null()) };
+    let (kind, suggest) = if save { (&FileSaveDialog, w!("CORE Bar.toml")) } else { (&FileOpenDialog, PCWSTR::null()) };
     ask(kind, tr("Settings"), w!("*.toml"), suggest)
 }
 
