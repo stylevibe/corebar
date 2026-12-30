@@ -111,11 +111,7 @@ fn notes(db: &Db, now: i64, booted: i64, known: &[Note]) -> Option<Vec<Note>> {
         }
     };
     // One that has run out stays there for a while. Some are only good until Windows starts anew.
-    let boot = if has(&ncols, "ExpiresOnReboot") && has(&ncols, "BootId") {
-        "CASE WHEN n.ExpiresOnReboot IN (1, 'TRUE', 'true') THEN n.BootId END".to_string()
-    } else {
-        "NULL".to_string()
-    };
+    let boot = if has(&ncols, "ExpiresOnReboot") && has(&ncols, "BootId") { "CASE WHEN n.ExpiresOnReboot IN (1, 'TRUE', 'true') THEN n.BootId END" } else { "NULL" };
     let expiry = if has(&ncols, "ExpiryTime") {
         "(coalesce(n.ExpiryTime, 0) = 0 OR n.ExpiryTime > ?1)"
     } else {

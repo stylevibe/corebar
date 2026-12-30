@@ -713,10 +713,7 @@ pub fn fills(h: isize, monitor: isize) -> bool {
     }
 }
 fn is_shell_overlay(class: &str, exe: &str) -> bool {
-    if matches!(
-        class,
-        "MultitaskingViewFrame" | "XamlExplorerHostIslandWindow" | "ForegroundStaging" | "Shell_LightDismissOverlay"
-    ) {
+    if matches!(class, "MultitaskingViewFrame" | "XamlExplorerHostIslandWindow" | "ForegroundStaging" | "Shell_LightDismissOverlay") {
         return true;
     }
     // Windows 11 hosts Start and Search in their own programs. Windows 10 puts the Action Center, the

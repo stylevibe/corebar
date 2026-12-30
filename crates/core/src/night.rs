@@ -42,7 +42,7 @@ fn body(d: &mut &[u8]) -> Option<bool> {
     if take(d, WHEN) {
         number(d)?;
     }
-    (d == [0]).then_some(on)
+    (*d == [0]).then_some(on)
 }
 
 /// When it was written, in seconds since 1970, and whether night light is on.
@@ -53,8 +53,8 @@ fn read(state: &[u8]) -> Option<(u64, bool)> {
 fn read_new(state: &[u8]) -> Option<(u64, bool)> {
     let mut d = state.strip_prefix(HEAD)?;
     let written = number(&mut d)?;
-    let (&size, body) = d.strip_prefix(MIDDLE)?.strip_suffix(&[0; 3])?.split_first()?;
-    let mut d = body.strip_prefix(BODY).filter(|_| size < 128 && size as usize == body.len())?;
+    let (&size, rest) = d.strip_prefix(MIDDLE)?.strip_suffix(&[0; 3])?.split_first()?;
+    let mut d = rest.strip_prefix(BODY).filter(|_| size < 128 && size as usize == rest.len())?;
     Some((written, body(&mut d)?))
 }
 /// The record Windows 10 writes, in the cache key instead of the current one: a version, the time it was
