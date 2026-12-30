@@ -362,6 +362,8 @@ pub enum Act {
     Output(String),
     Mixer,
     Mute,
+    /// The brightness icon on the bar: a click opens quick settings, the wheel changes brightness.
+    Brightness(isize),
     MuteApp(String, bool),
     /// Mute all microphones, or none.
     Quiet(bool),
@@ -372,6 +374,8 @@ pub enum Act {
     Tray(usize),
     TrayMenu(usize),
     Wallpaper(String),
+    /// One of the pictures that come with CORE Bar: which one, and lock screen instead of wallpaper.
+    Design(u8, bool),
     ScreenDay(i64),
     RunDialog,
     /// As administrator?

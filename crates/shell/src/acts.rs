@@ -36,9 +36,12 @@ pub fn launch(tools: &Tools, target: &str) {
     vault::lend(target);
     if let Some((t, words)) = Tool::of(target, std::path::Path::new(target).is_dir()) {
         // One that is gone leaves the work to Windows again.
-        if let Some(p) = tools.chosen(t).filter(|p| std::path::Path::new(p).is_file()) {
-            util::run(p, &words, false);
-            return;
+        // Folders always go to the file manager Windows itself would use; nobody has to choose one.
+        if t != Tool::Files {
+            if let Some(p) = tools.chosen(t).filter(|p| std::path::Path::new(p).is_file()) {
+                util::run(p, &words, false);
+                return;
+            }
         }
     }
     util::open(target);
@@ -603,6 +606,7 @@ impl App {
                 self.st.mixer ^= true;
                 self.dirty |= topic::SOUND;
             }
+            Act::Brightness(_) => self.open(What::Quick(Quick::Main), Some(at.monitor), Some(at.from)),
             Act::Mute => {
                 self.st.sound.muted ^= true;
                 let _ = self.to.audio.send(audio::Cmd::ToggleMute);
@@ -645,6 +649,32 @@ impl App {
                 util::thread("set wallpaper", move || {
                     wallpaper::set(&p, x, y);
                 })
+            }
+            Act::Design(which, lock) => {
+                let (name, bytes): (&str, &[u8]) = match which {
+                    0 => ("corebar-black-rings.png", include_bytes!("../../../assets/corebar-black-rings.png")),
+                    _ => ("corebar-black-clock.png", include_bytes!("../../../assets/corebar-black-clock.png")),
+                };
+                let dir = util::data_dir().join("designs");
+                let path = dir.join(name);
+                let _ = std::fs::create_dir_all(&dir);
+                if std::fs::write(&path, bytes).is_err() {
+                    self.say(tr("Wallpaper and lock screen"), tr("That did not work"));
+                } else if lock {
+                    let p = path.to_string_lossy().into_owned();
+                    util::thread("set lock screen", move || {
+                        if !wallpaper::lock_screen(&p) {
+                            util::open("ms-settings:lockscreen");
+                        }
+                    });
+                    self.say(tr("Lock screen"), tr("If Windows does not take it, its lock screen settings open instead."));
+                } else {
+                    let (x, y) = self.screen(at.monitor).map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
+                    let p = path.to_string_lossy().into_owned();
+                    util::thread("set wallpaper", move || {
+                        wallpaper::set(&p, x, y);
+                    });
+                }
             }
             Act::ScreenDay(d) => {
                 self.st.screen_day = d.clamp(-59, 0);
@@ -795,7 +825,11 @@ impl App {
     }
     /// The same for some windows, front to back, and the picture they share.
     fn turn_to(&mut self, id: &str, w: &[isize]) {
-        let front = w.iter().position(|h| *h == self.st.active);
+        // The cached active window goes stale while our own bar has the keyboard, and then a click
+        // would minimise the app instead of bringing it forward. Ask Windows who is in front now.
+        let live = wins::root_owner(wins::foreground());
+        let active = if live == 0 || self.screens.iter().any(|s| s.input == live) { self.st.active } else { live };
+        let front = w.iter().position(|h| *h == active || *h == wins::foreground());
         let away = front.is_some_and(|i| wins::minimized(w[i]));
         match front.filter(|_| !away) {
             Some(i) if w.len() == 1 => {

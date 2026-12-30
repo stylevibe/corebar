@@ -131,7 +131,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-compose"
-version = "0.7.5"
+version = "0.7.6"
 dependencies = [
  "smooth-motion",
  "smooth-shapes",
@@ -142,7 +142,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-core"
-version = "0.7.5"
+version = "0.7.6"
 dependencies = [
  "miniz_oxide",
  "serde",
@@ -153,11 +153,11 @@ dependencies = [
 
 [[package]]
 name = "smooth-motion"
-version = "0.7.5"
+version = "0.7.6"
 
 [[package]]
 name = "smooth-platform"
-version = "0.7.5"
+version = "0.7.6"
 dependencies = [
  "smooth-core",
  "windows",
@@ -168,14 +168,14 @@ dependencies = [
 
 [[package]]
 name = "smooth-shapes"
-version = "0.7.5"
+version = "0.7.6"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "smooth-shell"
-version = "0.7.5"
+version = "0.7.6"
 dependencies = [
  "serde_json",
  "smooth-compose",
@@ -219,7 +219,7 @@ dependencies = [
  "indexmap",
  "serde_core",
  "serde_spanned",
- "toml_datetime 0.7.5+spec-1.1.0",
+ "toml_datetime 0.7.6+spec-1.1.0",
  "toml_parser",
  "toml_writer",
  "winnow 0.7.15",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "toml_datetime"
-version = "0.7.5+spec-1.1.0"
+version = "0.7.6+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92e1cfed4a3038bc5a127e35a2d360f145e1f4b971b551a2ba5fd7aedf7e1347"
 dependencies = [

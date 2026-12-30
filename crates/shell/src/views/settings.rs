@@ -555,7 +555,9 @@ fn general(l: &mut List) {
 /// The three programs of Windows another one can take the place of.
 fn stand_ins(l: &mut List) {
     l.section(tr("Programs"));
-    for (t, title) in [(Tool::TaskManager, tr("Task Manager")), (Tool::Files, tr("File manager")), (Tool::Settings, tr("Windows settings"))] {
+    // The file manager is whatever Windows uses; there is nothing to choose.
+    l.note(tr("File manager: Windows picks it by itself."));
+    for (t, title) in [(Tool::TaskManager, tr("Task Manager")), (Tool::Settings, tr("Windows settings"))] {
         match l.ui.st.cfg.tools.chosen(t) {
             Some(p) => l.button(title, p, tr("Reset"), Act::Set(Rc::new(move |c| c.tools.slot(t).clear()))),
             None => l.button(title, tr("The one that comes with Windows"), tr("Choose"), Act::ChooseTool(t)),
@@ -607,6 +609,14 @@ fn look(l: &mut List) {
     let font = Some(cfg.look.font.as_str()).filter(|f| !f.is_empty()).unwrap_or(tr("Like Windows"));
     let wide = l.ui.p.measure(font, 13.0, 600).max(100.0);
     l.select(tr("Typeface"), "", font, wide, Menu::Fonts);
+    l.section(tr("Wallpaper and lock screen"));
+    l.note(tr("Two black designs that come with CORE Bar. Use one as your wallpaper, or as your lock screen."));
+    l.button(tr("Black rings"), tr("Dark, with orange rings"), tr("Wallpaper"), Act::Design(0, false));
+    l.button(tr("Black rings"), tr("Dark, with orange rings"), tr("Lock screen"), Act::Design(0, true));
+    l.button(tr("Black clock"), tr("Dark notebook page, with a clock"), tr("Wallpaper"), Act::Design(1, false));
+    l.button(tr("Black clock"), tr("Dark notebook page, with a clock"), tr("Lock screen"), Act::Design(1, true));
+    l.button(tr("More wallpapers"), tr("Pictures from this PC and from Windows"), tr("Open"), Act::Toggle(What::Widget(Island::Wallpaper)));
+    l.button(tr("Windows lock screen settings"), "", tr("Open"), Act::Url("ms-settings:lockscreen".into()));
     l.section(tr("Motion"));
     l.pick(tr("Animations"), "", picks!(cfg.look.animations, look.animations; tr("Like Windows") => Animations::Windows, tr("On") => Animations::On, tr("Off") => Animations::Off));
     if !st.moves() {
@@ -649,8 +659,8 @@ fn hiding(l: &mut List, now: Hide, set: impl Fn(Hide) -> Change) {
 fn hiding_note(l: &mut List, now: Hide) {
     match now {
         Hide::Never => {}
-        Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),
-        Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
+        Hide::Covered => l.note(tr("The bar hides when a window touches it. The small bar still shows notifications, codes and volume.")),
+        Hide::Always => l.note(tr("The small bar still shows notifications, codes and volume.")),
     }
 }
 
@@ -696,16 +706,16 @@ fn bar(l: &mut List) {
     let now = cfg.bar.layout();
     l.pick(tr("Islands"), "", &[(tr("Middle"), Layout::Middle), (tr("As in Windows"), Layout::Windows)].map(|(name, to)| (name, now == Some(to), layout(to))));
     l.pick(
-        tr("Background behind the bar"),
-        tr("One strip of glass from side to side"),
+        tr("Glass behind the whole bar"),
+        tr("One long glass strip behind everything"),
         picks!(cfg.bar.backing, bar.backing; tr("Off") => Backing::Off, tr("When maximised") => Backing::Filled, tr("Always") => Backing::Always),
     );
-    l.toggle(tr("Lock the layout"), tr("Islands and apps stay where they are"), cfg.bar.locked, |c| c.bar.locked ^= true);
-    l.button(tr("Reset the layout"), tr("The islands you see at the start come back to their places"), tr("Reset"), Act::Set(Rc::new(|c| c.bar.reset_layout())));
+    l.toggle(tr("Lock icons in place"), tr("Icons and apps cannot be moved"), cfg.bar.locked, |c| c.bar.locked ^= true);
+    l.button(tr("Put icons back"), tr("Icons go back to where they started"), tr("Reset"), Act::Set(Rc::new(|c| c.bar.reset_layout())));
     if !cfg.bar.edge.upright() {
-        l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
+        l.toggle(tr("Panels do not move icons"), tr("Opening a panel keeps the bar icons in place"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
     }
-    l.pick(tr("Mouse wheel over the bar"), "", picks!(cfg.bar.scrolling, bar.scrolling; tr("Volume") => Scrolling::Volume, tr("Switch desktops") => Scrolling::Desktops));
+    l.note(tr("Scroll on sound for volume, on brightness for brightness, on a desktop number to switch desktop."));
 }
 
 fn islands(l: &mut List) {
@@ -839,12 +849,13 @@ fn islands(l: &mut List) {
     if clock && cfg.status.date != DateShows::Off {
         l.toggle(tr("Date below the time"), "", cfg.status.two_lines, |c| c.status.two_lines ^= true);
     }
-    l.pick(tr("A click on the clock opens"), "", picks!(cfg.status.calendar, status.calendar; tr("Home") => false, tr("Calendar") => true));
+    l.pick(tr("Clicking the clock opens"), "", picks!(cfg.status.calendar, status.calendar; tr("Home") => false, tr("Calendar") => true));
     if cfg.weather.town.is_some() {
         symbol(l, tr("Weather"), Symbol::Weather);
     }
     symbol(l, tr("Network"), Symbol::Network);
     symbol(l, tr("Sound"), Symbol::Sound);
+    symbol(l, tr("Brightness"), Symbol::Brightness);
     if st.battery.is_some() {
         symbol(l, tr("Battery"), Symbol::Battery);
         if cfg.status.shows(Symbol::Battery) {
@@ -856,20 +867,20 @@ fn islands(l: &mut List) {
         }
     }
     if st.net.bluetooth.is_some() {
-        l.toggle(tr("Batteries of devices"), tr("A small ring for each one that is connected over Bluetooth"), cfg.status.devices, |c| c.status.devices ^= true);
+        l.toggle(tr("Bluetooth device batteries"), tr("A small ring shows each battery"), cfg.status.devices, |c| c.status.devices ^= true);
     }
     if !super::bar::opens_quick(st) {
         l.note(tr("Right-click the bar to open the quick settings."));
     }
-    symbol(l, tr("Microphone in use"), Symbol::Microphone);
-    symbol(l, tr("Camera in use"), Symbol::Camera);
+    symbol(l, tr("Microphone is on"), Symbol::Microphone);
+    symbol(l, tr("Camera is on"), Symbol::Camera);
     l.pick(
         tr("Keyboard language"),
         tr("Automatic: when there is more than one"),
         picks!(cfg.status.keyboard, status.keyboard; tr("Automatic") => Shows::Auto, tr("Always") => Shows::Always, tr("Never") => Shows::Never),
     );
     if cfg.status.keyboard != Shows::Never {
-        l.toggle(tr("Name it in the pill"), tr("For a moment, when the language changes"), cfg.status.keyboard_pill, |c| c.status.keyboard_pill ^= true);
+        l.toggle(tr("Show the language name for a moment"), tr("For a moment, when the language changes"), cfg.status.keyboard_pill, |c| c.status.keyboard_pill ^= true);
     }
     pill(l);
 }
@@ -881,8 +892,8 @@ fn pill(l: &mut List) {
     let rests = at_rest();
     let widest = rests.iter().map(|r| l.ui.p.measure(r.1, 13.0, 600)).fold(0.0, f32::max);
     let label = rests.iter().find(|r| r.0 == cfg.pill.at_rest).map_or("", |r| r.1);
-    let about = if cfg.pill.at_rest == AtRest::Nothing { tr("It comes back for music, timers and notifications") } else { tr("What it shows while nothing is going on") };
-    l.select(tr("The pill at rest"), about, label, widest, Menu::AtRest);
+    let about = if cfg.pill.at_rest == AtRest::Nothing { tr("It comes back for music, timers and notifications") } else { tr("What it shows when nothing is happening") };
+    l.select(tr("Small bar in the middle, when nothing is happening"), about, label, widest, Menu::AtRest);
     match cfg.pill.at_rest {
         AtRest::Words => l.field(tr("Your own words"), tr("Without any, it greets you"), Field::Words, &super::bar::greeting(st)),
         AtRest::Weather if cfg.weather.town.is_none() => l.button(tr("Town"), tr("Weather comes from Open-Meteo once you choose one"), tr("Choose"), Act::Open(What::Settings(Page::Feeds))),
@@ -898,18 +909,18 @@ fn pill(l: &mut List) {
             let title = tr("Music from {}").replace("{}", &super::home::player_name(st, &app));
             l.switch(&title, "", on, Act::Set(Rc::new(move |c| if on { c.pill.quiet.push(app.clone()) } else { c.pill.quiet.retain(|q| *q != app) })));
         }
-        l.toggle(tr("Show new songs in the pill"), tr("For a moment, also while it shows something else"), cfg.home.new_songs, |c| c.home.new_songs ^= true);
+        l.toggle(tr("Show new songs for a moment"), tr("For a moment, also while it shows something else"), cfg.home.new_songs, |c| c.home.new_songs ^= true);
     }
     if cfg.pill.music {
-        l.toggle(tr("Keys for the music"), tr("Previous, pause and next while you point at the pill"), cfg.pill.keys, |c| c.pill.keys ^= true);
-        l.toggle(tr("How far the song is"), tr("A thin line at the bottom of the pill"), cfg.pill.progress, |c| c.pill.progress ^= true);
-        l.toggle(tr("The player on its own"), tr("A click on the music opens only the player instead of all of Home"), cfg.pill.player, |c| c.pill.player ^= true);
+        l.toggle(tr("Music buttons"), tr("Back, pause and next when you point at the small bar"), cfg.pill.keys, |c| c.pill.keys ^= true);
+        l.toggle(tr("Song progress bar"), tr("A thin line at the bottom of the pill"), cfg.pill.progress, |c| c.pill.progress ^= true);
+        l.toggle(tr("Music opens only the player"), tr("Clicking music opens the player, not all of Home"), cfg.pill.player, |c| c.pill.player ^= true);
         l.toggle(tr("Lyrics"), tr("Title and artist of what plays go to lrclib.net"), cfg.pill.lyrics, |c| c.pill.lyrics ^= true);
     }
     if st.bright.is_some() {
-        l.toggle(tr("Brightness"), tr("The pill shows it instead of the Windows bubble"), cfg.pill.brightness, |c| c.pill.brightness ^= true);
+        l.toggle(tr("Brightness"), tr("Brightness shows in the small bar in the middle, not in the Windows box"), cfg.pill.brightness, |c| c.pill.brightness ^= true);
     }
-    l.toggle(tr("Small changes"), tr("Caps Lock, Num Lock and another sound output show for a moment"), cfg.pill.changes, |c| c.pill.changes ^= true);
+    l.toggle(tr("Small changes"), tr("Caps Lock, Num Lock and sound changes show for a moment"), cfg.pill.changes, |c| c.pill.changes ^= true);
 }
 
 fn apps(l: &mut List) {
@@ -921,7 +932,7 @@ fn apps(l: &mut List) {
     if cfg.bar.several == Several::Apart && !cfg.bar.edge.upright() {
         l.toggle(tr("Titles next to the icons"), tr("While there is room for them"), cfg.bar.titles, |c| c.bar.titles ^= true);
     }
-    l.pick(tr("Scrolling over an app"), "", picks!(cfg.bar.wheel, bar.wheel; tr("Off") => Wheel::Nothing, tr("Its windows") => Wheel::Windows, tr("Volume") => Wheel::Volume));
+    l.pick(tr("Mouse wheel on an app icon"), "", picks!(cfg.bar.wheel, bar.wheel; tr("Off") => Wheel::Nothing, tr("Switch its windows") => Wheel::Windows, tr("Volume") => Wheel::Volume));
     let n = cfg.bar.recent;
     l.amount(tr("Recently used apps"), &n.to_string(), n as f32 / Bar::RECENT_MAX as f32, Slide::Recent);
     l.toggle(tr("Recycle Bin"), tr("Behind the apps, to drop files on"), cfg.bar.recycle_bin, |c| c.bar.recycle_bin ^= true);
@@ -983,7 +994,7 @@ fn switcher(l: &mut List) {
 fn home(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
-    l.section(tr("What the pill opens"));
+    l.section(tr("What the small bar opens"));
     l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
     l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
     l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
@@ -1065,7 +1076,7 @@ fn search(l: &mut List) {
     l.choose(tr("Start button"), if now == StartButton::Hidden && cfg.general.win_key { tr("The Windows key still opens Start") } else { "" }, &buttons);
     l.toggle(tr("Use the Start menu of Windows"), if cfg.general.search_key { tr("Win+S still opens this one") } else { "" }, cfg.search.windows_start, |c| c.search.windows_start ^= true);
     // Floating panels are at their buttons, and so is Start then.
-    let places = [(tr("At the pill"), StartAt::Pill), (tr("In the middle"), StartAt::Middle), (tr("At its button"), StartAt::Button)];
+    let places = [(tr("At the small bar"), StartAt::Pill), (tr("In the middle"), StartAt::Middle), (tr("At its button"), StartAt::Button)];
     let places = &places[cfg.bar.floats() as usize..];
     let now = places.iter().map(|p| p.1).find(|p| *p == cfg.search.start_at).unwrap_or(StartAt::Button);
     let put = |to: StartAt| -> Change { Rc::new(move |c: &mut Config| c.search.start_at = to) };
@@ -1101,15 +1112,15 @@ fn alerts(l: &mut List) {
     let places = [(tr("Off"), None), (tr("Pill"), Some(Corner::Off)), ("↖", Some(Corner::TopLeft)), ("↗", Some(Corner::TopRight)), ("↙", Some(Corner::BottomLeft)), ("↘", Some(Corner::BottomRight))];
     let place = cfg.alerts.in_pill.then_some(cfg.alerts.card);
     let set = |p: Option<Corner>| Rc::new(move |c: &mut Config| (c.alerts.in_pill, c.alerts.card) = (p.is_some(), p.unwrap_or(Corner::Off))) as Change;
-    l.pick(tr("Show new ones"), tr("In the pill or in a corner of the screen"), &places.map(|(name, p)| (name, p == place, set(p))));
+    l.pick(tr("Show new notifications"), tr("In the small bar in the middle, or in a corner of the screen"), &places.map(|(name, p)| (name, p == place, set(p))));
     if cfg.bar.all_screens {
         l.pick(tr("On which screen"), "", picks!(cfg.alerts.screen, alerts.screen; tr("All screens") => TellOn::All, tr("Main screen") => TellOn::Main, tr("The one in use") => TellOn::Used));
     }
     l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; tr("4 s") => 4, tr("6 s") => 6, tr("10 s") => 10, tr("20 s") => 20));
     l.toggle(tr("Over full screen"), tr("New ones and login codes also show over a video or a game"), cfg.alerts.over_full, |c| c.alerts.over_full ^= true);
     l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
-    l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
-    l.toggle(tr("Downloads"), tr("A file waits in the pill once it is complete, to be opened or dragged away"), cfg.alerts.downloads, |c| c.alerts.downloads ^= true);
+    l.toggle(tr("Screenshots"), tr("They wait in the small bar for a moment. Click or drag them."), cfg.alerts.shots, |c| c.alerts.shots ^= true);
+    l.toggle(tr("Downloads"), tr("A finished download waits in the small bar. Click or drag it."), cfg.alerts.downloads, |c| c.alerts.downloads ^= true);
     l.section("T3 Code");
     l.pick(
         tr("Agents"),
@@ -1159,7 +1170,7 @@ fn keys(l: &mut List) {
     if cfg.general.alt_tab {
         l.toggle(tr("Alt and the key above Tab"), tr("Goes through the windows of the app in front"), cfg.switcher.same_app, |c| c.switcher.same_app ^= true);
     }
-    l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
+    l.toggle(tr("Volume keys show here"), tr("Volume shows in the small bar in the middle, not in the Windows box"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
     l.toggle("Win+V", if cfg.feeds.clipboard { tr("What you copied, with pictures and a search") } else { tr("Needs “Remember what I copy”, under Privacy") }, cfg.general.clips_key, |c| {
         c.general.clips_key ^= true
     });
@@ -1339,7 +1350,7 @@ fn privacy(l: &mut List) {
     let cfg = &st.cfg;
     l.section(tr("What stays here"));
     l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
-    l.note(tr("Login codes are forgotten when CORE Bar closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
+    l.note(tr("Login codes are deleted when CORE Bar closes, unless you pin one. Notifications are read only when you open Home or the small bar."));
     l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
     if cfg.feeds.clipboard {
         l.toggle(tr("Leave out keys and tokens"), tr("Text that looks like an access key or a private key is not remembered"), cfg.feeds.skip_secrets, |c| c.feeds.skip_secrets ^= true);

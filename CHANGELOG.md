@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.6
+
+- Mouse wheel works on the icon under it: sound, brightness, desktop number.
+- Settings button on the bar, simple wording, wallpaper and lock screen designs.
+- Faster app icons, clicking an app brings it to the front.
+
 ## 0.7.5
 
 - 32-bit build included for Windows 10 and Windows 11.

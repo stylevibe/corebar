@@ -122,7 +122,7 @@ choice!(
 );
 choice!(
     /// What the status island shows, unless it is hidden. The microphone and the camera only while they are in use.
-    Symbol { Clock, Weather, Network, Sound, Battery, Microphone, Camera }
+    Symbol { Clock, Weather, Network, Sound, Brightness, Battery, Microphone, Camera }
 );
 choice!(
     /// When the battery has its percentage next to it.
