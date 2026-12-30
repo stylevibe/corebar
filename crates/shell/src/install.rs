@@ -89,7 +89,7 @@ pub fn migrate_old() {
     if let Some(entry) = util::reg_text(HKEY_CURRENT_USER, RUN, OLD_APP) {
         if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_none() {
             // An entry that started the installed copy starts the copy in its new folder.
-            let entry = entry.replace(&*old_home().to_string_lossy(), &*home().to_string_lossy());
+            let entry = entry.replace(&old_home().to_string_lossy(), &home().to_string_lossy());
             let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &entry);
         }
         util::reg_delete(HKEY_CURRENT_USER, RUN, OLD_APP);
@@ -104,7 +104,7 @@ pub fn migrate_old() {
         if util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayName").is_none() {
             for k in ["DisplayVersion", "Publisher", "DisplayIcon", "InstallLocation", "UninstallString"] {
                 if let Some(v) = util::reg_text(HKEY_CURRENT_USER, OLD_REMOVE, k) {
-                    let v = v.replace(&*old_home().to_string_lossy(), &*home().to_string_lossy());
+                    let v = v.replace(&old_home().to_string_lossy(), &home().to_string_lossy());
                     let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, k, &v);
                 }
             }
@@ -113,10 +113,8 @@ pub fn migrate_old() {
         util::reg_delete_tree(HKEY_CURRENT_USER, OLD_REMOVE);
     }
     let (old, new) = (old_shortcut(), shortcut());
-    if old.exists() {
-        if new.exists() || std::fs::rename(&old, &new).is_err() {
-            let _ = std::fs::remove_file(&old);
-        }
+    if old.exists() && (new.exists() || std::fs::rename(&old, &new).is_err()) {
+        let _ = std::fs::remove_file(&old);
     }
     let (old, new) = (old_home().join("corebar.exe"), home().join("corebar.exe"));
     if old.is_file() && !new.is_file() && std::fs::create_dir_all(home()).is_ok() {
