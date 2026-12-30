@@ -179,4 +179,3 @@ mod tests {
         assert!(at(-700, 0).is_empty());
     }
 }
-
