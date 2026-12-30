@@ -233,7 +233,16 @@ pub fn icon(h: isize) -> Option<Pixels> {
         SendMessageTimeoutW(w, WM_GETICON, WPARAM(kind as usize), LPARAM(0), SMTO_ABORTIFHUNG, 300, Some(&mut out));
         out
     };
-    let of_class = |i| unsafe { GetClassLongPtrW(w, i) };
+    let of_class = |i| unsafe {
+        #[cfg(target_pointer_width = "64")]
+        {
+            GetClassLongPtrW(w, i)
+        }
+        #[cfg(target_pointer_width = "32")]
+        {
+            GetClassLongW(w, i) as usize
+        }
+    };
     // These belong to the window and are not ours to destroy.
     let read = |i: usize| (i != 0).then(|| image::from_hicon(HICON(i as _))).flatten();
     let own = [ICON_BIG, ICON_SMALL2, ICON_SMALL].into_iter().find_map(|k| read(asked(k)));

@@ -178,7 +178,7 @@ const WAS_LAYERED: isize = 2;
 fn clear(h: HWND) {
     unsafe {
         let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
-        let layered = style & WS_EX_LAYERED.0 as isize != 0;
+        let layered = style as isize & WS_EX_LAYERED.0 as isize != 0;
         if GetPropW(h, CLEAR).is_invalid() {
             let was = if layered { WAS_LAYERED } else { WAS_PLAIN };
             // Without the note nobody would make it solid again.
@@ -189,7 +189,7 @@ fn clear(h: HWND) {
             return;
         }
         if !layered {
-            SetWindowLongPtrW(h, GWL_EXSTYLE, style | WS_EX_LAYERED.0 as isize);
+            SetWindowLongPtrW(h, GWL_EXSTYLE, (style as isize | WS_EX_LAYERED.0 as isize) as _);
         }
         if SetLayeredWindowAttributes(h, COLORREF(0), 0, LWA_ALPHA).is_err() {
             solid(h);
@@ -231,7 +231,7 @@ fn solid(h: HWND) {
         }
         let _ = SetLayeredWindowAttributes(h, COLORREF(0), 255, LWA_ALPHA);
         if was == WAS_PLAIN {
-            SetWindowLongPtrW(h, GWL_EXSTYLE, GetWindowLongPtrW(h, GWL_EXSTYLE) & !(WS_EX_LAYERED.0 as isize));
+            SetWindowLongPtrW(h, GWL_EXSTYLE, (GetWindowLongPtrW(h, GWL_EXSTYLE) as isize & !(WS_EX_LAYERED.0 as isize)) as _);
         }
         let _ = RemovePropW(h, CLEAR);
     }

@@ -37,18 +37,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, arch: x64 }
-          - { os: windows-11-arm, arch: arm64 }
+          - { os: windows-latest, arch: x64, target: x86_64-pc-windows-msvc, dir: target/x86_64-pc-windows-msvc/release }
+          - { os: windows-11-arm, arch: arm64, target: aarch64-pc-windows-msvc, dir: target/aarch64-pc-windows-msvc/release }
+          - { os: windows-latest, arch: x86, target: i686-pc-windows-msvc, dir: target/i686-pc-windows-msvc/release }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable
-      - run: cargo build --release --locked -p smooth-shell
-      - run: target\release\smooth.exe --version
+      - run: rustup update stable --no-self-update && rustup default stable && rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked -p smooth-shell --target ${{ matrix.target }}
+      - run: ${{ matrix.dir }}\corebar.exe --version
       - name: It starts on a fresh Windows, without the Visual C++ runtime
         shell: bash
-        run: "! grep -aqi vcruntime140 target/release/smooth.exe"
+        run: "! grep -aqi vcruntime140 ${{ matrix.dir }}/corebar.exe"
       - uses: actions/upload-artifact@v4
         with:
-          name: smooth-${{ matrix.arch }}
-          path: target/release/smooth.exe
+          name: corebar-${{ matrix.arch }}
+          path: ${{ matrix.dir }}/corebar.exe

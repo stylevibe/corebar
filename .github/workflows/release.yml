@@ -14,11 +14,12 @@ jobs:
     strategy:
       matrix:
         include:
-          - { os: windows-latest, file: smooth.exe }
-          - { os: windows-11-arm, file: smooth-arm64.exe }
+          - { os: windows-latest, file: corebar.exe, target: x86_64-pc-windows-msvc, dir: target/x86_64-pc-windows-msvc/release }
+          - { os: windows-11-arm, file: corebar-arm64.exe, target: aarch64-pc-windows-msvc, dir: target/aarch64-pc-windows-msvc/release }
+          - { os: windows-latest, file: corebar-x86.exe, target: i686-pc-windows-msvc, dir: target/i686-pc-windows-msvc/release }
     runs-on: ${{ matrix.os }}
     # Nobody waits for a version because the one for ARM64 did not work out.
-    continue-on-error: ${{ matrix.file != 'smooth.exe' }}
+    continue-on-error: ${{ matrix.file != 'corebar.exe' }}
     permissions:
       contents: read
     defaults:
@@ -34,17 +35,17 @@ jobs:
           grep -qx "version = \"$v\"" Cargo.toml
           awk -v v="$v" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
           grep -q '[^[:space:]]' notes.md
-      - run: rustup update stable --no-self-update && rustup default stable
-      - run: cargo test --workspace --locked
-      - run: cargo build --release --locked -p smooth-shell
+      - run: rustup update stable --no-self-update && rustup default stable && rustup target add ${{ matrix.target }}
+      - run: cargo test --workspace --locked --target ${{ matrix.target }}
+      - run: cargo build --release --locked -p smooth-shell --target ${{ matrix.target }}
       - name: It says what it should
-        run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth ${TAG#v}"
+        run: test "$(${{ matrix.dir }}/corebar.exe --version | tr -d '\r')" = "Smooth ${TAG#v}"
       - name: It starts on a fresh Windows, without the Visual C++ runtime
-        run: "! grep -aqi vcruntime140 target/release/smooth.exe"
-      - run: mkdir out && cp target/release/smooth.exe "out/$FILE" && cd out && sha256sum -t "$FILE" > "$FILE.sha256"
+        run: "! grep -aqi vcruntime140 ${{ matrix.dir }}/corebar.exe"
+      - run: mkdir out && cp ${{ matrix.dir }}/corebar.exe "out/$FILE" && cd out && sha256sum -t "$FILE" > "$FILE.sha256"
         env:
           FILE: ${{ matrix.file }}
-      - if: matrix.file == 'smooth.exe'
+      - if: matrix.file == 'corebar.exe'
         run: cp notes.md out
       - uses: actions/upload-artifact@v4
         with:
@@ -72,19 +73,19 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: out
-      - run: cat smooth*.sha256 > SHA256SUMS.txt && sha256sum --check --strict SHA256SUMS.txt
+      - run: cat corebar*.sha256 > SHA256SUMS.txt && sha256sum --check --strict SHA256SUMS.txt
         working-directory: out
       - name: Attest build provenance
         uses: actions/attest@v4
         with:
-          subject-path: out/smooth*.exe
+          subject-path: out/corebar*.exe
       # Running copies look for the file with the name for their processor, and compare it with the sum GitHub keeps.
       # When a build that failed is run again, the version is out already and only gets the missing file.
       - id: release
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" out/smooth*.exe out/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" out/corebar*.exe out/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" out/smooth*.exe out/SHA256SUMS.txt --verify-tag --title "CORE Bar ${TAG#v}" --notes-file out/notes.md
+            gh release create "$TAG" out/corebar*.exe out/SHA256SUMS.txt --verify-tag --title "CORE Bar ${TAG#v}" --notes-file out/notes.md
             echo new=true >> "$GITHUB_OUTPUT"
           fi

@@ -7,7 +7,7 @@ fn main() {
         .set("ProductName", "CORE Bar")
         .set("FileDescription", "CORE Bar, based on Smooth")
         .set("CompanyName", "Smooth contributors")
-        .set("OriginalFilename", "smooth.exe")
+        .set("OriginalFilename", "corebar.exe")
         .set("InternalName", "smooth")
         .set("LegalCopyright", "Smooth contributors and CORE Bar contributors, GPL-3.0");
     if let Err(e) = r.compile() {
