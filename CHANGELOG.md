@@ -6,7 +6,7 @@ those who use Smooth: what they will notice, in plain words.
 ## 0.7.6
 
 - Mouse wheel works on the icon under it: sound, brightness and desktop number.
-- Settings button on the bar, simple wording, and wallpaper and lock screen designs.
+- Settings button on the bar, simple wording, wallpaper and lock screen designs.
 - Faster app icons, and clicking an app brings it to the front.
 
 ## 0.7.5
