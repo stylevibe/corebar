@@ -675,21 +675,78 @@ fn shortcut_of(i: &IShellItem2) -> Option<Shortcut> {
     (!id.is_empty()).then_some(Shortcut { id, program: if plain { target } else { String::new() }, file })
 }
 
-/// What is pinned in the Start menu of Windows 11, through the command Windows itself has for writing that down.
-/// Takes a second or two.
+/// What is pinned in the Start menu of Windows, through the command Windows itself has for writing that down.
+/// Windows 11 writes JSON; Windows 10 writes XML tiles in groups, and needs to be asked for desktop ids or it
+/// names shortcuts that may no longer be there. Takes a second or two. When the command says nothing, the
+/// shortcuts Windows keeps for the taskbar pins stand in, so the Start panel is never empty for want of a layout.
 pub fn start_pins() -> Option<Vec<Shortcut>> {
-    use smooth_core::start::{exported, Exported};
-    let pins = exported(&start_layout()?)?;
-    let found = pins.into_iter().filter_map(|p| match p {
-        Exported::App(id) => item(&id).ok().map(|_| Shortcut { id, ..Default::default() }),
-        Exported::Link(file) => {
-            let mut b = vec![0u16; 32_768];
-            unsafe { ExpandEnvironmentStringsW(&HSTRING::from(file), Some(&mut b)) };
-            let file = crate::util::text(&b);
-            game_link(&file).or_else(|| shortcut_of(&item(&file).ok()?.cast().ok()?))
+    use smooth_core::start::{exported, exported_xml, Exported};
+    let pins = start_layout().and_then(|layout| exported(&layout).or_else(|| exported_xml(&layout))).unwrap_or_default();
+    let mut out: Vec<Shortcut> = vec![];
+    for pin in pins {
+        let found = match pin {
+            Exported::App(id) => app_pin(&id),
+            Exported::Link(file) => link_pin(&file),
+        };
+        if let Some(found) = found.filter(|f| !out.iter().any(|o| o.id == f.id)) {
+            out.push(found);
         }
-    });
-    Some(found.collect())
+    }
+    if out.is_empty() {
+        out = pinned_shortcuts();
+    }
+    (!out.is_empty()).then_some(out)
+}
+/// A pin that names an app: a packaged id, a bare desktop id such as `Chrome`, or a program under a known
+/// folder, as Windows 10 writes it (`{7C5A40EF-...}\Microsoft Office\Office16\EXCEL.EXE`).
+fn app_pin(id: &str) -> Option<Shortcut> {
+    if let Some(path) = known_folder_path(id) {
+        return link_pin(&path).or_else(|| Some(Shortcut { id: path.clone(), program: path, ..Default::default() }));
+    }
+    if id.contains(":\\") || id.starts_with("\\\\") {
+        return link_pin(id).or_else(|| Some(Shortcut { id: id.into(), program: id.into(), ..Default::default() }));
+    }
+    item(id).ok().map(|_| Shortcut { id: id.into(), ..Default::default() })
+}
+/// A pin that names a file, with `%APPDATA%` and the like still in it.
+fn link_pin(file: &str) -> Option<Shortcut> {
+    let mut b = vec![0u16; 32_768];
+    unsafe { ExpandEnvironmentStringsW(&HSTRING::from(file), Some(&mut b)) };
+    let file = crate::util::text(&b);
+    game_link(&file).or_else(|| shortcut_of(&item(&file).ok()?.cast().ok()?))
+}
+/// The folders Windows 10 names by number at the front of a desktop tile, and where they are on this machine.
+fn known_folder_path(id: &str) -> Option<String> {
+    let (folder, rest) = id.split_once('\\')?;
+    let env = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    let base = match folder.to_uppercase().as_str() {
+        // Program Files, and the 32-bit one beside it.
+        "{6D809377-6AF0-444B-8957-A3773F02200E}" | "{905E63B6-C1BF-494E-B29C-65B732D3D21A}" => env("ProgramFiles"),
+        "{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}" => env("ProgramFiles(x86)").or_else(|| env("ProgramFiles")),
+        "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}" => env("SystemRoot").map(|w| format!(r"{w}\System32")),
+        "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}" => env("USERPROFILE").map(|h| format!(r"{h}\Desktop")),
+        "{F38BF404-1D43-42F2-9305-67DE0B28FC23}" => env("PUBLIC").map(|h| format!(r"{h}\Desktop")),
+        "{3EB685DB-65F9-4CF6-A03A-E3EF65729F3D}" => env("APPDATA"),
+        "{F1B32785-6FBA-4FCF-9D55-7B8E7F157091}" => env("LOCALAPPDATA"),
+        _ => None,
+    }?;
+    Some(format!(r"{base}\{rest}"))
+}
+/// The shortcuts Windows keeps for what is pinned to the taskbar. On Windows 10 these are also what a user
+/// pinned by hand, so they are the honest fallback when the Start layout cannot be read.
+fn pinned_shortcuts() -> Vec<Shortcut> {
+    let Some(appdata) = std::env::var_os("APPDATA") else { return vec![] };
+    let dir = PathBuf::from(appdata).join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path()).filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"))).collect();
+    files.sort();
+    let mut out: Vec<Shortcut> = vec![];
+    for file in files {
+        let found = shortcut(&file.to_string_lossy());
+        if !found.id.is_empty() && !out.iter().any(|o| o.id == found.id) {
+            out.push(found);
+        }
+    }
+    out
 }
 /// A game is known by its link.
 fn game_link(file: &str) -> Option<Shortcut> {
@@ -702,10 +759,13 @@ fn game(shortcut: &str) -> Option<&str> {
 fn start_layout() -> Option<String> {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
-    let path = std::env::temp_dir().join(format!("smooth-{}-start.json", std::process::id()));
+    let ten = crate::util::win10();
+    let path = std::env::temp_dir().join(format!("smooth-{}-start.{}", std::process::id(), if ten { "xml" } else { "json" }));
     let mut c = Command::new(crate::util::system(r"WindowsPowerShell\v1.0\powershell.exe"));
-    // The path is not a part of the command, so nothing in it can be taken for one.
-    c.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Export-StartLayout -Path $env:SMOOTH_LAYOUT"]).env("SMOOTH_LAYOUT", &path);
+    // The path is not a part of the command, so nothing in it can be taken for one. Windows 10 only writes
+    // desktop ids when asked, and those are the ones that still name the app.
+    let command = if ten { "Export-StartLayout -UseDesktopApplicationID -Path $env:SMOOTH_LAYOUT" } else { "Export-StartLayout -Path $env:SMOOTH_LAYOUT" };
+    c.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command]).env("SMOOTH_LAYOUT", &path);
     let c = c.creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     let mut p = c.spawn().ok()?;
     for _ in 0..200 {
@@ -717,9 +777,9 @@ fn start_layout() -> Option<String> {
     // It has long ended, or it never will.
     let _ = p.kill();
     let _ = p.wait();
-    let json = crate::util::read(&path);
+    let layout = crate::util::read(&path);
     let _ = std::fs::remove_file(path);
-    json
+    layout
 }
 
 /// Where Windows keeps a shortcut to each document that was opened.

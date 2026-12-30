@@ -127,6 +127,22 @@ pub fn utf16(b: &[u8]) -> String {
 pub fn win11() -> bool {
     build() >= 22000
 }
+/// Windows 10 new enough for the bar: version 2004 (build 19041) and later, up to Windows 11. Older Windows 10
+/// has no live glass and shell pieces that were never tried here.
+pub fn win10() -> bool {
+    (19041..22000).contains(&build())
+}
+/// Which Windows this is, for the About page and `--version`, so a test screenshot names the exact build.
+pub fn windows_name() -> String {
+    let name = if win11() {
+        "Windows 11"
+    } else if build() >= 10240 {
+        "Windows 10"
+    } else {
+        "Windows"
+    };
+    format!("{name} (build {})", build())
+}
 /// Which Windows this is.
 pub fn build() -> u32 {
     static BUILD: OnceLock<u32> = OnceLock::new();

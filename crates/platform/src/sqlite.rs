@@ -63,7 +63,15 @@ unsafe fn text(st: *mut c_void, i: c_int) -> String {
     if p.is_null() || n <= 0 {
         return String::new();
     }
-    String::from_utf8_lossy(std::slice::from_raw_parts(p, n as usize)).into_owned()
+    let bytes = std::slice::from_raw_parts(p, n as usize);
+    // Some Windows 10 builds keep the payload as UTF-16 text in a blob. A zero in every second byte is that,
+    // and never a part of the XML the other builds write.
+    let wide = bytes.len() >= 4 && bytes.len() % 2 == 0 && bytes.iter().skip(1).step_by(2).take(64).all(|b| *b == 0);
+    if wide {
+        let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
+        return String::from_utf16_lossy(&units).trim_matches('\0').to_string();
+    }
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 #[cfg(test)]

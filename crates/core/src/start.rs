@@ -330,13 +330,93 @@ pub enum Exported {
     Link(String),
 }
 
-/// The pins in what `Export-StartLayout` writes, in their order. It puts the apps of a folder in a row and does not tell
-/// that there was one. `None`: this is something else, such as the layout of Windows 10.
+/// The pins in what `Export-StartLayout` writes on Windows 11, in their order. It puts the apps of a folder in a row
+/// and does not tell that there was one. `None`: this is something else, such as the layout of Windows 10, which
+/// `exported_xml` reads.
 pub fn exported(json: &str) -> Option<Vec<Exported>> {
     let root: serde_json::Value = serde_json::from_str(json.trim_start_matches('\u{feff}')).ok()?;
     let text = |pin: &serde_json::Value, key: &str| pin.get(key)?.as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let pin = |p| text(p, "desktopAppLink").map(Exported::Link).or_else(|| text(p, "packagedAppId").or_else(|| text(p, "desktopAppId")).map(Exported::App));
     Some(root.get("pinnedList")?.as_array()?.iter().filter_map(pin).collect())
+}
+
+/// The pins in what `Export-StartLayout -UseDesktopApplicationID` writes on Windows 10: tiles in named groups, each
+/// tile saying where it sits in its group. Groups keep their order; inside a group the tiles come row by row, as the
+/// eye reads them. A tile is a packaged app by its id, a desktop app by its id or the path of its program, or the
+/// file of a shortcut. `None`: this is not that layout at all.
+pub fn exported_xml(xml: &str) -> Option<Vec<Exported>> {
+    let xml = xml.trim_start_matches('\u{feff}');
+    if !xml.contains("LayoutModificationTemplate") {
+        return None;
+    }
+    fn unescape(s: &str) -> String {
+        let mut out = String::with_capacity(s.len());
+        let mut rest = s;
+        while let Some(at) = rest.find('&') {
+            out.push_str(&rest[..at]);
+            let Some(end) = rest[at..].find(';').filter(|n| *n <= 10) else { break };
+            let name = &rest[at + 1..at + end];
+            let ch = match name {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                _ => name.strip_prefix("#x").and_then(|h| u32::from_str_radix(h, 16).ok()).or_else(|| name.strip_prefix('#').and_then(|d| d.parse().ok())).and_then(char::from_u32),
+            };
+            match ch {
+                Some(c) => out.push(c),
+                None => out.push_str(&rest[at..=at + end]),
+            }
+            rest = &rest[at + end + 1..];
+        }
+        out.push_str(rest);
+        out
+    }
+    fn attr(tag: &str, name: &str) -> Option<String> {
+        for quote in ['"', '\''] {
+            let key = format!("{name}={quote}");
+            if let Some(at) = tag.find(&key) {
+                let value = &tag[at + key.len()..];
+                if let Some(end) = value.find(quote) {
+                    let value = unescape(value[..end].trim());
+                    if !value.is_empty() {
+                        return Some(value);
+                    }
+                }
+            }
+        }
+        None
+    }
+    // (group, row, column, where it was written, the pin)
+    let mut found: Vec<(usize, i64, i64, usize, Exported)> = vec![];
+    let (mut group, mut at) = (0usize, 0usize);
+    while let Some(open) = xml[at..].find('<') {
+        let start = at + open;
+        let Some(close) = xml[start..].find('>') else { break };
+        let tag = &xml[start + 1..start + close];
+        at = start + close + 1;
+        let name = tag.trim_start_matches('/').split([' ', '\t', '\r', '\n', '/']).next().unwrap_or_default();
+        let local = name.rsplit(':').next().unwrap_or_default();
+        if local == "Group" && !tag.starts_with('/') {
+            group += 1;
+            continue;
+        }
+        if !matches!(local, "Tile" | "DesktopApplicationTile") || tag.starts_with('/') {
+            continue;
+        }
+        let pin = attr(tag, "DesktopApplicationLinkPath")
+            .map(Exported::Link)
+            .or_else(|| attr(tag, "AppUserModelID").map(Exported::App))
+            .or_else(|| attr(tag, "DesktopApplicationID").map(|id| if id.to_lowercase().ends_with(".lnk") { Exported::Link(id) } else { Exported::App(id) }));
+        if let Some(pin) = pin {
+            let row = attr(tag, "Row").and_then(|v| v.parse().ok()).unwrap_or(0);
+            let column = attr(tag, "Column").and_then(|v| v.parse().ok()).unwrap_or(0);
+            found.push((group, row, column, found.len(), pin));
+        }
+    }
+    found.sort_by_key(|f| (f.0, f.1, f.2, f.3));
+    Some(found.into_iter().map(|f| f.4).collect())
 }
 
 #[cfg(test)]
@@ -438,6 +518,34 @@ mod tests {
         let pins = [Exported::Link(r"%APPDATA%\Editor.lnk".into()), Exported::App("One!App".into()), Exported::App("MSEdge".into())];
         assert_eq!(exported(&format!("\u{feff}{json}")), Some(pins.into()));
         assert!(["", "{}", "<LayoutModificationTemplate/>", r#"{"pinnedList":1}"#].iter().all(|s| exported(s).is_none()));
+        // Windows 10 writes XML: groups in their order, tiles row by row inside a group, whatever order the
+        // file lists them in. A desktop tile may name a shortcut, a program under a known folder, or a bare id.
+        let xml = r#"<?xml version="1.0" encoding="utf-8"?>
+<LayoutModificationTemplate xmlns:start="http://schemas.microsoft.com/Start/2014/StartLayout" Version="1">
+ <DefaultLayoutOverride><StartLayoutCollection><StartLayout GroupCellWidth="6">
+  <start:Group Name="Browsers">
+   <start:Tile Size="2x2" Column="2" Row="0" AppUserModelID="Microsoft.MicrosoftEdge_8wekyb3d8bbwe!MicrosoftEdge" />
+   <start:DesktopApplicationTile Size="2x2" Column="0" Row="0" DesktopApplicationLinkPath="%ALLUSERSPROFILE%\Microsoft\Windows\Start Menu\Programs\Google Chrome.lnk" />
+   <start:DesktopApplicationTile Size="2x2" Column="0" Row="2" DesktopApplicationID="{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}\Microsoft Office\Office16\EXCEL.EXE" />
+  </start:Group>
+  <start:Group Name="Tools &amp; more">
+   <start:DesktopApplicationTile Size="1x1" Column="0" Row="0" DesktopApplicationID="Chrome" />
+   <start:Tile Size="1x1" Column="1" Row="0" AppUserModelID="Microsoft.WindowsCalculator_8wekyb3d8bbwe!App" />
+   <start:SecondaryTile Size="1x1" Column="2" Row="0" AppUserModelID="Nope!Tile" />
+  </start:Group>
+ </StartLayout></StartLayoutCollection></DefaultLayoutOverride>
+</LayoutModificationTemplate>"#;
+        let pins = [
+            Exported::Link(r"%ALLUSERSPROFILE%\Microsoft\Windows\Start Menu\Programs\Google Chrome.lnk".into()),
+            Exported::App("Microsoft.MicrosoftEdge_8wekyb3d8bbwe!MicrosoftEdge".into()),
+            Exported::App(r"{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}\Microsoft Office\Office16\EXCEL.EXE".into()),
+            Exported::App("Chrome".into()),
+            Exported::App("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App".into()),
+        ];
+        assert_eq!(exported_xml(xml), Some(pins.clone().into()));
+        assert_eq!(exported_xml(&format!("\u{feff}{xml}")), Some(pins.into()));
+        assert!(["", "{}", "<LayoutModificationTemplate/>"].iter().all(|s| exported_xml(s).map_or(true, |v| v.is_empty())));
+        assert_eq!(exported_xml("not a layout"), None);
     }
     #[test]
     fn letting_go_over_an_app_makes_a_folder_at_once() {
