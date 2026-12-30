@@ -850,6 +850,8 @@ impl App {
             );
         } else if (card || self.progress()) && playing {
             self.after(Tick::Second, 1000);
+        } else if self.panel() == Some(&What::Idle) && self.st.cfg.idle.style == smooth_core::config::IdleStyle::Countdown {
+            self.after(Tick::Second, 1000);
         }
         let light = self.tells_brightness();
         smooth_platform::indicator::replace(light, || self.link.post(Msg::Brightness));
@@ -909,6 +911,16 @@ impl App {
                 self.power();
                 self.look_at_keyboard();
                 self.screen_time();
+                self.partials();
+                // The idle screen, after the computer is left alone. Not over a game or a playing video.
+                let idle = &self.st.cfg.idle;
+                if idle.on && idle.minutes > 0 && self.visible && !self.game && self.panel().is_none()
+                    && !self.st.track.as_ref().is_some_and(|t| t.playing)
+                    && util::idle_seconds() >= idle.minutes * 60
+                {
+                    self.st.idle_at = Some(Instant::now());
+                    self.open(What::Idle, None, None);
+                }
                 self.expire_clips();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
@@ -920,11 +932,14 @@ impl App {
                 self.after(Tick::Clock, 1005 - into as u64);
             }
             Tick::Second => {
+                if !self.st.partials.is_empty() {
+                    self.partials();
+                }
                 if self.st.timer.as_ref().is_some_and(|t| t.over()) {
                     self.timer_done();
                 }
                 let song = self.progress() || self.music_card();
-                self.dirty |= topic::TIMER | if song { topic::MEDIA } else { 0 };
+                self.dirty |= topic::TIMER | topic::CLOCK | if song { topic::MEDIA } else { 0 };
             }
             Tick::Stats => {
                 self.looks = self.looks.saturating_add(1);
@@ -1636,6 +1651,15 @@ impl App {
                 if n.switched != self.switched {
                     n.keep_switches(&st.net);
                 }
+                // A Bluetooth device that just connected shows in the island.
+                if !st.net.devices.is_empty() {
+                    if let Some(d) = n.devices.iter().find(|d| d.connected && !st.net.devices.iter().any(|o| o.name == d.name && o.connected)) {
+                        let name = d.name.clone();
+                        st.hush();
+                        st.hint = Some(Hint { glyph: crate::ui::g::BLUETOOTH, what: format!("{} {}", name, smooth_core::i18n::tr("connected")), how: "", until: Instant::now() + Duration::from_millis(2600) });
+                        self.dirty |= topic::PILL;
+                    }
+                }
                 if st.net != n {
                     st.net = n;
                     self.dirty |= topic::NET;
@@ -2222,6 +2246,12 @@ impl App {
             _ => {}
         }
     }
+    /// An event for the motion island: charging, Bluetooth. Always shown, like a phone.
+    pub fn island_event(&mut self, glyph: char, what: &str) {
+        self.st.hush();
+        self.st.hint = Some(Hint { glyph, what: what.into(), how: "", until: Instant::now() + Duration::from_millis(2600) });
+        self.dirty |= topic::PILL;
+    }
     /// Show for a moment that something small has changed.
     pub fn hint(&mut self, glyph: char, what: &str, how: &'static str) {
         if self.st.cfg.pill.changes {
@@ -2623,12 +2653,30 @@ impl App {
         on_it || self.depth(s).is_some_and(|d| (d as f32) < (72.0 + self.st.cfg.bar.distance) * s.scale)
     }
 
+    /// Downloads still coming, for the ring on the browser icon. Read once a minute, and
+    /// every second while one is coming, so the ring moves without costing anything at rest.
+    fn partials(&mut self) {
+        let now = os::downloads::partials();
+        if now != self.st.partials {
+            self.st.partials = now;
+            self.dirty |= topic::APPS;
+        }
+        if !self.st.partials.is_empty() {
+            self.after(Tick::Second, 1000);
+        }
+    }
     fn power(&mut self) -> bool {
         let before = self.st.battery;
         let b = power::battery();
         if b != before {
             self.st.battery = b;
             self.dirty |= topic::POWER;
+            if let (Some(was), Some(now)) = (before, b) {
+                if was.plugged != now.plugged {
+                    let words = if now.plugged { smooth_core::i18n::tr("Charging") } else { smooth_core::i18n::tr("On battery") };
+                    self.island_event(crate::ui::g::CHARGING[10], &format!("{} {}%", words, now.percent));
+                }
+            }
         }
         power_source_changed(before, b)
     }
@@ -2887,7 +2935,7 @@ impl App {
     /// While the switcher is open a click anywhere is about it, on every screen. It has no focus to lose that would tell of
     /// a click beside it.
     fn cover(&mut self) {
-        let on = self.panel() == Some(&What::Switcher);
+        let on = matches!(self.panel(), Some(What::Switcher | What::Idle));
         for s in &mut self.screens {
             s.cover(&self.st, on);
         }

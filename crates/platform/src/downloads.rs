@@ -1,6 +1,6 @@
 //! Tells when a download is complete, from what happens to the names in the folder for them.
 use crate::Post;
-use smooth_core::downloads::complete;
+use smooth_core::downloads::{complete, unfinished};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use windows::core::*;
@@ -26,6 +26,24 @@ fn changes(b: &[u8]) -> Vec<(FILE_ACTION, String)> {
         }
         at += next as usize;
     }
+    out
+}
+
+/// Downloads still coming, from the partial files in the folder: name and bytes so far.
+/// The whole size is the browser's secret, so there is no honest percent; the size is shown.
+pub fn partials() -> Vec<(String, u64)> {
+    let Some(dir): Option<PathBuf> = crate::apps::known_dir(&FOLDERID_Downloads) else { return vec![] };
+    let mut out: Vec<(String, u64)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            unfinished(&name).then(|| (name, e.metadata().map_or(0, |m| m.len())))
+        })
+        .collect();
+    out.sort();
+    out.truncate(8);
     out
 }
 

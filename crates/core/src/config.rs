@@ -60,6 +60,18 @@ choice!(
     SwitcherAt { Middle, Bar }
 );
 choice!(
+    /// How Alt+Tab lays the windows out. `Classic` is the grid; the rest put the chosen one in the middle.
+    SwitchStyle { Classic, Flip3d, CoverFlow, Fan, Carousel, Stack, Zoom }
+);
+choice!(
+    /// Where the motion island (the pill) sits: in the bar, or at the top middle of the screen.
+    IslandAt { Bar, Top, Bottom }
+);
+choice!(
+    /// What the idle screen shows.
+    IdleStyle { FlipClock, Countdown, Stats }
+);
+choice!(
     /// When the bar leaves by itself.
     Hide { Never, Covered, Always }
 );
@@ -322,6 +334,7 @@ pub struct Config {
     pub look: Look,
     pub bar: Bar,
     pub switcher: Switcher,
+    pub idle: Idle,
     pub quick: QuickCfg,
     pub status: Status,
     pub pill: PillCfg,
@@ -436,12 +449,30 @@ pub struct General {
 #[serde(default)]
 pub struct Switcher {
     pub place: SwitcherAt,
+    pub style: SwitchStyle,
     /// Pointing at a window does not choose it.
     pub by_click: bool,
     /// Leave out the windows on other screens.
     pub this_screen: bool,
     /// Alt and the key above Tab goes through the windows of the app in front.
     pub same_app: bool,
+}
+
+/// The screen that comes after the computer is left alone for a while.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Idle {
+    pub on: bool,
+    /// Minutes alone before it comes. 0 is never.
+    pub minutes: u32,
+    pub style: IdleStyle,
+    /// Minutes the countdown starts from.
+    pub countdown: u32,
+}
+impl Default for Idle {
+    fn default() -> Self {
+        Self { on: true, minutes: 5, style: IdleStyle::FlipClock, countdown: 25 }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -885,6 +916,8 @@ impl Status {
 #[serde(default)]
 pub struct PillCfg {
     pub at_rest: AtRest,
+    /// Where the island sits: in the bar, top middle, or bottom middle.
+    pub at: IslandAt,
     /// For `AtRest::Words`. Empty: the greeting.
     pub words: String,
     /// Show the brightness, and not the bubble of Windows.
@@ -1216,7 +1249,7 @@ impl Default for Status {
 }
 impl Default for PillCfg {
     fn default() -> Self {
-        Self { at_rest: AtRest::Greeting, words: String::new(), brightness: true, changes: false, music: true, quiet: vec![], keys: true, progress: false, player: false, lyrics: false }
+        Self { at_rest: AtRest::Greeting, at: IslandAt::Bar, words: String::new(), brightness: true, changes: false, music: true, quiet: vec![], keys: true, progress: false, player: false, lyrics: false }
     }
 }
 impl Default for Home {
@@ -1372,6 +1405,7 @@ impl Config {
             look: section(&t, "look"),
             bar: section(&t, "bar"),
             switcher: section(&t, "switcher"),
+            idle: section(&t, "idle"),
             quick: section(&t, "quick"),
             status: section(&t, "status"),
             pill: section(&t, "pill"),

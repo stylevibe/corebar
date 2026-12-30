@@ -2,7 +2,8 @@
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::i18n::tr;
-use smooth_core::rect;
+use smooth_core::config::SwitchStyle;
+use smooth_core::{rect, Rect};
 
 const PAD: f32 = 16.0;
 const HEAD: f32 = 32.0;
@@ -40,8 +41,40 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if n == 0 {
         return (380.0, 130.0 + filter);
     }
+    if st.cfg.switcher.style != SwitchStyle::Classic && st.cfg.switcher.style != SwitchStyle::Zoom {
+        return ((ctx.w * 0.92).min(1040.0), 360.0 + filter);
+    }
     let (cols, w, h) = grid(n, ctx);
     ((cols as f32 * w + 2.0 * PAD).max(260.0), n.div_ceil(cols) as f32 * h + 2.0 * PAD + filter)
+}
+
+/// Where window `i` stands in a style that puts the chosen one in the middle. Pure, so it can be tested.
+fn place(style: SwitchStyle, i: usize, selected: usize, a: Rect) -> Rect {
+    let d = i as f32 - selected as f32;
+    let far = d.abs();
+    let scale = 1.0 / (1.0 + far * 0.16);
+    let (mut w, mut x, mut y) = (380.0 * scale, a.cx() + d * 165.0, a.cy());
+    match style {
+        SwitchStyle::Flip3d => y += far * 20.0,
+        SwitchStyle::CoverFlow => x = a.cx() + d.signum() * (far.powf(0.82)) * 190.0,
+        SwitchStyle::Fan => {
+            x = a.cx() + d * 135.0;
+            y += far.powf(1.5) * 13.0;
+        }
+        SwitchStyle::Carousel => {
+            x = a.cx() + (d * 0.55).sin() * a.w * 0.38;
+            y += (1.0 - (d * 0.55).cos()) * 46.0;
+            w = 380.0 * (0.55 + 0.45 * (d * 0.55).cos().max(0.0));
+        }
+        SwitchStyle::Stack => {
+            x = a.cx() + d * 52.0;
+            y -= far * 9.0;
+            w = 400.0 * scale;
+        }
+        _ => {}
+    }
+    let h = w / 1.6 + HEAD;
+    rect(x - w / 2.0, y - h / 2.0, w, h)
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -56,14 +89,32 @@ pub fn draw(ui: &mut Ui) {
     if st.switch.is_empty() {
         return ui.empty(a, g::WINDOW, tr("No windows"), if st.draft(Field::Filter).is_empty() { "" } else { tr("Nothing matches") });
     }
+    let style = st.cfg.switcher.style;
     let (cols, w, h) = grid(st.switch.len(), ui.ctx);
     let left = a.cx() - cols as f32 * w / 2.0;
     let mut close = None;
-    for (i, hwnd) in st.switch.iter().enumerate() {
+    // Far windows first, so the chosen one lies on top.
+    let mut order: Vec<usize> = (0..st.switch.len()).collect();
+    if style != SwitchStyle::Classic && style != SwitchStyle::Zoom {
+        order.sort_by_key(|i| std::cmp::Reverse(i.abs_diff(st.selected)));
+    }
+    for i in order {
+        let hwnd = &st.switch[i];
         let Some(win) = st.wins.iter().find(|x| x.hwnd == *hwnd) else { continue };
         let id = st.owner.get(hwnd).cloned().unwrap_or_default();
-        let (x, y) = cell(i, st.switch.len(), cols);
-        let r = rect(left + x * w, a.y + y * h, w, h).inset(4.0, 4.0);
+        let r = match style {
+            SwitchStyle::Classic => {
+                let (x, y) = cell(i, st.switch.len(), cols);
+                rect(left + x * w, a.y + y * h, w, h).inset(4.0, 4.0)
+            }
+            SwitchStyle::Zoom => {
+                let (x, y) = cell(i, st.switch.len(), cols);
+                let base = rect(left + x * w, a.y + y * h, w, h).inset(4.0, 4.0);
+                let k = if i == st.selected { 1.14 } else { 0.88 };
+                base.center(base.w * k, base.h * k)
+            }
+            _ => place(style, i, st.selected, a).inset(4.0, 4.0),
+        };
         let on = i == st.selected;
         if on {
             ui.out.ring = Some((r, 16.0));
@@ -193,5 +244,16 @@ mod tests {
         let cols = |n| grid(n, ctx).0;
         assert_eq!((cols(1), cols(2), cols(3), cols(4)), (1, 2, 3, 2));
         assert_eq!((cols(5), cols(6), cols(7), cols(8), cols(9)), (3, 3, 4, 4, 5));
+    }
+
+    #[test]
+    fn styles_put_the_chosen_window_in_the_middle() {
+        let a = rect(0.0, 0.0, 1000.0, 360.0);
+        for style in [SwitchStyle::Flip3d, SwitchStyle::CoverFlow, SwitchStyle::Fan, SwitchStyle::Carousel, SwitchStyle::Stack] {
+            let mid = place(style, 2, 2, a);
+            assert!((mid.cx() - 500.0).abs() < 1.0, "{style:?}");
+            assert!(place(style, 3, 2, a).cx() > mid.cx() && place(style, 1, 2, a).cx() < mid.cx(), "{style:?}");
+            assert!(place(style, 4, 2, a).w < mid.w, "{style:?} far windows are smaller");
+        }
     }
 }

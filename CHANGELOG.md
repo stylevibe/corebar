@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.7
+
+- The small bar can sit at the top middle, like a phone island. Music, charging and Bluetooth show there.
+- Idle screen after 5 minutes alone: big flip clock with calendar, or a countdown, or big numbers.
+- Alt+Tab looks: Flip 3D, Cover Flow, Fan, Carousel, Stack and Zoom grid.
+- A ring on the browser icon while a download is coming, with the size on hover.
+
 ## 0.7.6
 
 - Mouse wheel works on the icon under it: sound, brightness and desktop number.

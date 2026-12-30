@@ -889,6 +889,7 @@ fn pill(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     l.section(tr("Pill"));
+    l.pick(tr("Where the small bar sits"), tr("Top middle is like a phone island, under the camera"), picks!(cfg.pill.at, pill.at; tr("In the bar") => IslandAt::Bar, tr("Top middle") => IslandAt::Top, tr("Bottom middle") => IslandAt::Bottom));
     let rests = at_rest();
     let widest = rests.iter().map(|r| l.ui.p.measure(r.1, 13.0, 600)).fold(0.0, f32::max);
     let label = rests.iter().find(|r| r.0 == cfg.pill.at_rest).map_or("", |r| r.1);
@@ -987,6 +988,7 @@ fn switcher(l: &mut List) {
     }
     l.section("Alt+Tab");
     l.pick(tr("Place on the screen"), "", picks!(cfg.switcher.place, switcher.place; tr("Middle") => SwitcherAt::Middle, tr("At the bar") => SwitcherAt::Bar));
+    l.pick(tr("How the windows look"), "", picks!(cfg.switcher.style, switcher.style; tr("Grid") => SwitchStyle::Classic, "Flip 3D" => SwitchStyle::Flip3d, "Cover Flow" => SwitchStyle::CoverFlow, tr("Fan") => SwitchStyle::Fan, tr("Carousel") => SwitchStyle::Carousel, tr("Stack") => SwitchStyle::Stack, tr("Zoom grid") => SwitchStyle::Zoom));
     l.toggle(tr("Only windows of this screen"), tr("The one the pointer is on"), cfg.switcher.this_screen, |c| c.switcher.this_screen ^= true);
     l.toggle(tr("Choose only by click"), tr("Pointing at a window does not select it"), cfg.switcher.by_click, |c| c.switcher.by_click ^= true);
 }
@@ -994,6 +996,15 @@ fn switcher(l: &mut List) {
 fn home(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
+    l.section(tr("Idle screen"));
+    l.toggle(tr("Idle screen"), tr("A big clock when the computer is left alone. Move the mouse to go back"), cfg.idle.on, |c| c.idle.on ^= true);
+    if cfg.idle.on {
+        l.pick(tr("Comes after"), tr("Minutes alone"), picks!(cfg.idle.minutes, idle.minutes; "1" => 1, "3" => 3, "5" => 5, "10" => 10, "15" => 15));
+        l.pick(tr("What it shows"), "", picks!(cfg.idle.style, idle.style; tr("Flip clock") => IdleStyle::FlipClock, tr("Countdown") => IdleStyle::Countdown, tr("Big numbers") => IdleStyle::Stats));
+        if cfg.idle.style == IdleStyle::Countdown {
+            l.pick(tr("Countdown from"), tr("Minutes"), picks!(cfg.idle.countdown, idle.countdown; "5" => 5, "10" => 10, "25" => 25, "45" => 45, "60" => 60));
+        }
+    }
     l.section(tr("What the small bar opens"));
     l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
     l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);

@@ -1086,7 +1086,15 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.alt = menu;
             let progress = st.progress(t);
             let far = progress.map(|p| smooth_core::i18n::percent(p.percent));
-            s.tip = st.cfg.bar.labels.then(|| far.as_ref().map_or(name.clone(), |p| format!("{name} · {p}")));
+            let browser = ["chrome", "msedge", "firefox", "brave", "opera"].iter().any(|b| t.id.to_lowercase().contains(b) || name.to_lowercase().contains(b));
+            let coming: u64 = if browser { st.partials.iter().map(|p| p.1).sum() } else { 0 };
+            s.tip = st.cfg.bar.labels.then(|| {
+                if coming > 0 {
+                    format!("{name} · {} {:.1} MB", tr("Downloading"), coming as f64 / 1_000_000.0)
+                } else {
+                    far.as_ref().map_or(name.clone(), |p| format!("{name} · {p}"))
+                }
+            });
             s.drag = Some(key.clone());
             s.pic = s.drag.clone();
             let badge = st.badge(t);
@@ -1102,6 +1110,12 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 None => Drawn::Letter(name),
             };
             ui.out.sprites.push(Sprite { key: key.clone(), r: icon, draw, badge, magnify: true });
+            if coming > 0 {
+                // A ring around the browser icon while a download comes. It fills as the file
+                // grows; the whole size is not known, so it never claims a percent.
+                let grown = (coming as f32 / (coming as f32 + 20_000_000.0)).clamp(0.08, 0.92);
+                ui.p.ring(icon.cx(), icon.cy(), icon.w / 2.0 + 3.0, 2.4, grown, c.accent, c.track);
+            }
             if alert {
                 ui.p.fill(cell(r, edge, 36.0, 34.0), 11.0, c.warn.alpha(0.22));
             }
