@@ -6,7 +6,7 @@ those who use Smooth: what they will notice, in plain words.
 ## 0.7.3
 
 - The program file is now corebar.exe, with 64-bit, ARM64 and 32-bit builds.
-- Windows 10 support is being tested.
+- Windows 10 support is being tested on Windows 10 22H2.
 
 ## 0.7.2
 
