@@ -1,17 +1,20 @@
-<p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
-<h1 align="center">Smooth</h1>
+<p align="center"><img src="assets/core-bar-logo.svg" width="160" alt="CORE Bar logo: window panes and a dotted pill on dark brown"></p>
+<h1 align="center">CORE Bar</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
-<p align="center"><a href="https://github.com/fursonek/smooth/releases/latest">Download</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
+<p align="center"><a href="https://github.com/stylevibe/corebar/releases/latest">Download</a> · <a href="CHANGELOG.md">What is new</a></p>
+
+> **Based on Smooth by fursonek and contributors, GPL-3.0.** CORE Bar is a fork of
+> [fursonek/smooth](https://github.com/fursonek/smooth), rebranded and improved by Tabish (stylevibe).
+> The original work, its licence and its credit stay. See [LICENSE](LICENSE).
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
 
-Smooth takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
+CORE Bar takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
 
 > **State: 0.7, early.** It runs, and it is careful with your taskbar, but it is young, so expect
 > rough edges. `smooth --try` starts it next to the normal taskbar and changes nothing.
-
-<p align="center"><a href="https://discord.gg/ypYdthMUR6"><img src="docs/images/discord.webp" width="100%" alt="Join us on Discord: get help, show your desktop, talk to the people who build it"></a></p>
+> The program file is still called `smooth.exe` in this first rebrand step, so existing settings keep working.
 
 ## What it does
 
@@ -316,11 +319,10 @@ that one, because Google does not want other programs to.
 | [`crates/shell`](crates/shell) | the program |
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why. [CONTRIBUTING.md](CONTRIBUTING.md) says how to change it.
-The film and the banner above are code too: see [`film`](film).
 
 ## Licence
 
 The program is free software under the [GNU GPL, version 3](LICENSE). `motion`, `shapes` and `compose` can be used in anything, under
 MIT or Apache 2.0. Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0.
 
-Smooth is an independent project, not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft.
+CORE Bar is based on Smooth by fursonek and contributors and is an independent project, not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft.
