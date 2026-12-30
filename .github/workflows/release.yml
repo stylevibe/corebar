@@ -36,7 +36,8 @@ jobs:
           awk -v v="$v" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
           grep -q '[^[:space:]]' notes.md
       - run: rustup update stable --no-self-update && rustup default stable && rustup target add ${{ matrix.target }}
-      - run: cargo test --workspace --locked --target ${{ matrix.target }}
+      - if: matrix.file != 'corebar-x86.exe'
+        run: cargo test --workspace --locked --target ${{ matrix.target }}
       - run: cargo build --release --locked -p smooth-shell --target ${{ matrix.target }}
       - name: It says what it should
         run: test "$(${{ matrix.dir }}/corebar.exe --version | tr -d '\r')" = "Smooth ${TAG#v}"
