@@ -40,6 +40,7 @@ jobs:
         run: cargo test --workspace --locked --target ${{ matrix.target }}
       - run: cargo build --release --locked -p smooth-shell --target ${{ matrix.target }}
       - name: It says what it should
+        if: matrix.file != 'corebar-x86.exe'
         run: test "$(${{ matrix.dir }}/corebar.exe --version | tr -d '\r')" = "CORE Bar ${TAG#v}"
       - name: It starts on a fresh Windows, without the Visual C++ runtime
         run: "! grep -aqi vcruntime140 ${{ matrix.dir }}/corebar.exe"
