@@ -5,7 +5,7 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.7.4
 
-- CORE Bar everywhere inside the app, with settings carried over.
+- CORE Bar everywhere inside the app, with your settings carried over.
 - Windows 10 support: Start pinned apps, notifications and night light.
 - 32-bit build included for Windows 10 and 11.
 
