@@ -112,11 +112,7 @@ fn notes(db: &Db, now: i64, booted: i64, known: &[Note]) -> Option<Vec<Note>> {
     };
     // One that has run out stays there for a while. Some are only good until Windows starts anew.
     let boot = if has(&ncols, "ExpiresOnReboot") && has(&ncols, "BootId") { "CASE WHEN n.ExpiresOnReboot IN (1, 'TRUE', 'true') THEN n.BootId END" } else { "NULL" };
-    let expiry = if has(&ncols, "ExpiryTime") {
-        "(coalesce(n.ExpiryTime, 0) = 0 OR n.ExpiryTime > ?1)"
-    } else {
-        "1"
-    };
+    let expiry = if has(&ncols, "ExpiryTime") { "(coalesce(n.ExpiryTime, 0) = 0 OR n.ExpiryTime > ?1)" } else { "1" };
     let kind = if has(&ncols, "Type") { "lower(n.Type) = 'toast'" } else { "1" };
     let sql = format!(
         "SELECT n.Id, n.Payload, h.PrimaryId, {}, {boot}, {}, {} FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE {kind} AND {expiry}",
