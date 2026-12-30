@@ -109,7 +109,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     if detached && !(st.pill_away(ctx.monitor) && grown.is_none_or(|g| g.0 != Island::Pill)) {
         let (w, h) = match grown {
             Some((Island::Pill, s)) => s,
-            _ => (bar::size(st, sh, ctx, Island::Pill).0, bar::pill_height(st, ctx.monitor)),
+            _ => (bar::size(st, sh, *ctx, Island::Pill).0, bar::pill_height(st, ctx.monitor)),
         };
         let x = ((ctx.w - w) / 2.0).round().clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
         let y = if st.cfg.pill.at == IslandAt::Top { MARGIN } else { (ctx.h - h - MARGIN).max(MARGIN) };
@@ -132,7 +132,7 @@ fn tells_beside(st: &State, monitor: isize) -> bool {
 /// that it tells moves the others.
 fn lay_pill(st: &State, sh: &Shared, ctx: Ctx, all: &mut Vec<(Island, Rect)>) {
     let (edge, screen, margin) = (st.cfg.bar.edge, (ctx.w, ctx.h), st.cfg.bar.distance);
-    let (len, deep) = edge.turn(bar::size(st, sh, ctx, Island::Pill));
+    let (len, deep) = edge.turn(bar::size(st, sh, *ctx, Island::Pill));
     match all.iter_mut().find(|p| p.0 == Island::Pill) {
         Some((_, r)) => {
             let most = (edge.turn(screen).0 - margin - len).max(margin);

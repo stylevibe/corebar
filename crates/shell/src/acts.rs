@@ -653,6 +653,11 @@ impl App {
             Act::Design(which, lock) => {
                 let (name, bytes): (&str, &[u8]) = match which {
                     0 => ("corebar-black-rings.png", include_bytes!("../../../assets/corebar-black-rings.png")),
+                    2 => ("corebar-coffee.png", include_bytes!("../../../assets/corebar-coffee.png")),
+                    3 => ("corebar-magic.png", include_bytes!("../../../assets/corebar-magic.png")),
+                    4 => ("corebar-vintage.png", include_bytes!("../../../assets/corebar-vintage.png")),
+                    5 => ("corebar-dragon.png", include_bytes!("../../../assets/corebar-dragon.png")),
+                    6 => ("corebar-hero.png", include_bytes!("../../../assets/corebar-hero.png")),
                     _ => ("corebar-black-clock.png", include_bytes!("../../../assets/corebar-black-clock.png")),
                 };
                 let dir = util::data_dir().join("designs");

@@ -6,6 +6,7 @@ use smooth_core::config::{Theme, Tile};
 use smooth_core::i18n::{pair, tr};
 use smooth_core::{rect, Rect};
 use smooth_platform::drives::Drive;
+use smooth_core::bluetooth::DeviceKind;
 use smooth_platform::net::{Bluetooth, Wifi};
 use smooth_platform::power::Mode;
 use smooth_platform::vpn;
@@ -646,12 +647,12 @@ fn bluetooth(ui: &mut Ui, mut a: Rect) {
     let on = st.net.bluetooth.unwrap_or(false);
     head(ui, &mut a, "Bluetooth", st.net.bluetooth.map(|on| (on, Act::Bluetooth(!on))));
     let foot = a.cut_bottom(36.0);
-    ui.button(foot, Some(g::ADD), tr("Devices"), Kind::Normal, Act::Url(DEVICES.into()));
+    ui.button(foot, Some(g::ADD), tr("Add or pair a device"), Kind::Normal, Act::Url(DEVICES.into()));
     a.cut_bottom(10.0);
     if !on {
-        ui.empty(a, g::BLUETOOTH, tr("Bluetooth is off"), "");
+        ui.empty(a, g::BLUETOOTH, tr("Bluetooth is off"), tr("Turn it on to connect headphones, a phone and more"));
     } else if st.net.devices.is_empty() {
-        ui.empty(a, g::BLUETOOTH, tr("No paired devices"), "");
+        ui.empty(a, g::BLUETOOTH, tr("Nothing paired yet"), tr("Pair a phone or headphones in Windows settings"));
     } else {
         ui.out.body = Some((a, st.net.devices.len() as f32 * 48.0));
     }
@@ -791,7 +792,9 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 let (sub, col) = match st.net.asked(d) {
                     Some(a) if !a.failed => (under_way(a.connect), c.dim),
                     Some(a) => (if a.connect { tr("Could not connect") } else { tr("That did not work") }, c.warn),
-                    None => (if d.connected { tr("Connected") } else { tr("Paired") }, c.dim),
+                    None if d.kind == DeviceKind::Phone && d.connected => (tr("Phone connected"), c.dim),
+                    None if d.kind == DeviceKind::Phone => (tr("Phone saved, not connected"), c.dim),
+                    None => (if d.connected { tr("Connected") } else { tr("Saved, not connected") }, c.dim),
                 };
                 line(ui, r, (Tile::Bluetooth, device_glyph(d.kind)), &d.name, (sub, col), d.connected, d.battery, device(st, d));
             }

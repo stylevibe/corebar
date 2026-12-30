@@ -3,12 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
-## 0.7.7
+## 0.7.8
 
 - The small bar can sit at the top middle, like a phone island. Music, charging and Bluetooth show there.
 - Idle screen after 5 minutes alone: big flip clock with calendar, or a countdown, or big numbers.
+- Idle screen colours and matching wallpaper and lock screen designs: Black, Coffee, Magic school, Vintage, Dragon and Hero.
 - Alt+Tab looks: Flip 3D, Cover Flow, Fan, Carousel, Stack and Zoom grid.
 - A ring on the browser icon while a download is coming, with the size on hover.
+- Clearer words for notifications, Bluetooth and phone, and work-and-break times together in focus settings.
 
 ## 0.7.6
 

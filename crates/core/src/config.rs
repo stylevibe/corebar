@@ -72,6 +72,10 @@ choice!(
     IdleStyle { FlipClock, Countdown, Stats }
 );
 choice!(
+    /// The colours of the idle screen. Own designs, inspired moods only.
+    IdleTheme { Black, Coffee, Magic, Vintage, Dragon, Hero }
+);
+choice!(
     /// When the bar leaves by itself.
     Hide { Never, Covered, Always }
 );
@@ -466,12 +470,13 @@ pub struct Idle {
     /// Minutes alone before it comes. 0 is never.
     pub minutes: u32,
     pub style: IdleStyle,
+    pub theme: IdleTheme,
     /// Minutes the countdown starts from.
     pub countdown: u32,
 }
 impl Default for Idle {
     fn default() -> Self {
-        Self { on: true, minutes: 5, style: IdleStyle::FlipClock, countdown: 25 }
+        Self { on: true, minutes: 5, style: IdleStyle::FlipClock, theme: IdleTheme::Black, countdown: 25 }
     }
 }
 
