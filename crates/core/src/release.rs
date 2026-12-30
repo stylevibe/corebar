@@ -6,7 +6,13 @@ use std::fmt;
 /// Where releases come from.
 pub const REPO: &str = "stylevibe/corebar";
 /// The file of a release that is the program, for this processor. Older copies know the first name only.
-const FILE: &str = if cfg!(target_arch = "aarch64") { "corebar-arm64.exe" } else if cfg!(target_arch = "x86") { "corebar-x86.exe" } else { "corebar.exe" };
+const FILE: &str = if cfg!(target_arch = "aarch64") {
+    "corebar-arm64.exe"
+} else if cfg!(target_arch = "x86") {
+    "corebar-x86.exe"
+} else {
+    "corebar.exe"
+};
 /// Nothing this program has a reason to be bigger than.
 pub const LARGEST: u64 = 64 << 20;
 
