@@ -12,7 +12,7 @@ use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev, Touch};
 use smooth_compose::reading::starts_rtl;
-use smooth_core::config::{Bar, General, Island, Scrolling, TrayDrop, Wheel};
+use smooth_core::config::{Bar, General, Island, TrayDrop, Wheel};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::finger::{self, Finger, Lift, Step, Under};
 use smooth_core::i18n::{plural, tr};
@@ -1134,17 +1134,42 @@ impl App {
             }
             _ => {}
         }
-        let island = self.screens[n].surface(slot).and_then(|s| if let What::Island(i) = s.what { Some(i) } else { None });
+        // The wheel belongs to the icon under the pointer, and to nothing else: sound changes the
+        // volume, brightness changes the brightness, a desktop number switches desktop. Scrolling
+        // anywhere else on the bar must not change the volume or jump to another desktop.
         let keyboard = place.and_then(|p| self.screens[n].spot(slot, p)).is_some_and(|(s, _)| matches!(s.act, Act::Open(What::Menu(Menu::Keyboard))));
-        if island == Some(Island::Desktops) || island.is_some() && !keyboard && self.st.cfg.bar.scrolling == Scrolling::Desktops {
-            // Down is on to the next one, as in a list.
-            let steps = self.steps.turn(turn.delta, turn.fine, Instant::now());
-            return self.next_desk(-steps as isize);
-        }
-        if matches!(island, Some(Island::Pill | Island::Status)) {
-            // Fine wheels send many small steps.
-            self.turned += turn.delta;
-            if keyboard {
+        let act = act.cloned();
+        match act {
+            Some(Act::Desktop(_)) => {
+                // Down is on to the next one, as in a list.
+                let steps = self.steps.turn(turn.delta, turn.fine, Instant::now());
+                return self.next_desk(-steps as isize);
+            }
+            Some(Act::Mute) => {
+                // Fine wheels send many small steps.
+                self.turned += turn.delta;
+                let steps = self.turned / 60;
+                if steps != 0 {
+                    self.turned -= steps * 60;
+                    self.volume(steps);
+                }
+                return;
+            }
+            Some(Act::Brightness(monitor)) => {
+                self.turned += turn.delta;
+                let steps = self.turned / 60;
+                if steps != 0 {
+                    self.turned -= steps * 60;
+                    if let Some(v) = self.stands(&Slide::Brightness(monitor)) {
+                        let v = (v + steps as f32 * 5.0 / 100.0).clamp(0.0, 1.0);
+                        self.slide_to(&Slide::Brightness(monitor), v);
+                        self.brightness_shown((v * 100.0).round() as u8);
+                    }
+                }
+                return;
+            }
+            _ if keyboard => {
+                self.turned += turn.delta;
                 let steps = self.turned / 120;
                 if steps != 0 {
                     self.turned -= steps * 120;
@@ -1152,12 +1177,7 @@ impl App {
                 }
                 return;
             }
-            let steps = self.turned / 60;
-            if steps != 0 {
-                self.turned -= steps * 60;
-                self.volume(steps);
-            }
-            return;
+            _ => {}
         }
         let leaves = self.screens[n].surface(slot).filter(|s| s.page.out.leaves.zip(s.local(x, y)).is_some_and(|(r, (x, y))| r.contains(x, y)));
         if let Some(whole) = leaves.map(|s| s.what == What::Calendar || self.st.month) {

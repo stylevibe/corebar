@@ -173,23 +173,28 @@ impl Link {
 }
 
 /// Loads pictures. Windows takes some 35 ms for one icon of a store app, hence several threads.
-pub struct Loader(Sender<(String, Option<isize>)>);
+pub struct Loader(Vec<Sender<(String, Option<isize>)>>, std::sync::atomic::AtomicUsize);
 impl Loader {
     pub fn new(link: &Link) -> Loader {
-        let (tx, rx) = channel::<(String, Option<isize>)>();
-        let rx = Arc::new(Mutex::new(rx));
-        for _ in 0..4 {
-            let (rx, link) = (rx.clone(), link.clone());
-            thread("pictures", move || loop {
-                let Ok((key, window)) = rx.lock().unwrap().recv() else { return };
-                let p = crate::icons::load(&key, window);
-                link.send(Msg::Icon(key, p));
+        // One queue per thread. A shared queue behind a lock lets only one thread wait for work,
+        // so icons loaded one at a time however many threads there were.
+        let mut queues = Vec::new();
+        for _ in 0..8 {
+            let (tx, rx) = channel::<(String, Option<isize>)>();
+            let link = link.clone();
+            thread("pictures", move || {
+                while let Ok((key, window)) = rx.recv() {
+                    let p = crate::icons::load(&key, window);
+                    link.send(Msg::Icon(key, p));
+                }
             });
+            queues.push(tx);
         }
-        Loader(tx)
+        Loader(queues, std::sync::atomic::AtomicUsize::new(0))
     }
     pub fn load(&self, key: String, window: Option<isize>) {
-        let _ = self.0.send((key, window));
+        let n = self.1.fetch_add(1, SeqCst) % self.0.len();
+        let _ = self.0[n].send((key, window));
     }
 }
 

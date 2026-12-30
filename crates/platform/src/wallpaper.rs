@@ -153,6 +153,18 @@ pub fn choices(max: usize) -> Vec<String> {
     out
 }
 
+/// Set the lock screen picture. Windows may refuse for a program that is not installed as an
+/// app; then this answers false and the caller opens the Windows lock screen settings instead.
+pub fn lock_screen(path: &str) -> bool {
+    use windows::Storage::StorageFile;
+    use windows::System::UserProfile::LockScreen;
+    let set = || -> Result<()> {
+        let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path))?.join()?;
+        LockScreen::SetImageFileAsync(&file)?.join()
+    };
+    set().is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

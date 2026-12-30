@@ -460,6 +460,7 @@ fn symbols(st: &State) -> Vec<Symbol> {
         (Symbol::Camera, !st.in_use.camera.is_empty()),
         (Symbol::Network, true),
         (Symbol::Sound, true),
+        (Symbol::Brightness, !st.screens.is_empty()),
         (Symbol::Battery, st.battery.is_some()),
     ];
     all.into_iter().filter(|(s, there)| *there && st.cfg.status.shows(*s)).map(|(s, _)| s).collect()
@@ -472,12 +473,13 @@ pub fn opens_quick(st: &State) -> bool {
 pub fn status(st: &State) -> Vec<String> {
     let words = |s: &Symbol| match s {
         Symbol::Microphone => Some(tr("{} is listening").replace("{}", &st.app_name(st.in_use.microphone.first()?))),
-        Symbol::Camera => Some(pair(tr("Camera in use"), st.app_name(st.in_use.camera.first()?))),
+        Symbol::Camera => Some(pair(tr("Camera is on"), st.app_name(st.in_use.camera.first()?))),
         Symbol::Network if st.net.flight => Some([tr("Airplane mode"), &st.net.name].join(" ").trim_end().to_string()),
         Symbol::Network if st.net.name.is_empty() => Some(tr("Not connected").to_string()),
         Symbol::Network => Some(st.net.name.clone()),
         Symbol::Sound if st.sound.muted => Some(tr("Muted").to_string()),
         Symbol::Sound => Some(format!("{} {}", tr("Volume"), percent(st.sound.volume))),
+        Symbol::Brightness => st.screens.first().map(|s| format!("{} {}", tr("Brightness"), percent(s.level))),
         Symbol::Battery => st.battery.as_ref().map(|b| smooth_core::i18n::percent(b.percent) + comma() + &super::quick::battery(b)),
         _ => None,
     };
@@ -676,42 +678,59 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
             let shown = symbols(st);
             if !shown.is_empty() {
-                let words = status(st);
-                chunk(f, tr("Quick settings"), words.join(comma()), Some(words.join(" · ")), Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
-                    for (n, s) in shown.iter().enumerate() {
-                        if n > 0 {
-                            f.gap(if matches!(shown[n - 1], Symbol::Microphone | Symbol::Camera) { 7.0 } else { 8.0 });
-                        }
-                        match (s, &st.battery) {
-                            (Symbol::Microphone, _) => f.icon(g::MIC, 13.0, c.warn),
-                            (Symbol::Camera, _) => f.icon(g::CAMERA, 13.0, c.good),
-                            // Wi-Fi can stay on in airplane mode, and then nothing else would tell.
-                            (Symbol::Network, _) if st.net.flight => f.icon(g::AIRPLANE, 15.0, c.text),
-                            (Symbol::Network, _) => f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim }),
-                            (Symbol::Sound, _) => f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text }),
-                            (Symbol::Battery, Some(b)) => {
-                                f.icon(battery_glyph(b), 17.0, battery_color(b, &c, c.text));
-                                let low = b.percent <= Status::LOW && !b.plugged;
-                                let number = match st.cfg.status.battery_percent {
-                                    Percentage::Always => true,
-                                    Percentage::Low => low,
-                                    Percentage::Never => false,
-                                };
-                                if number {
-                                    f.step(3.0);
-                                    f.sized(&smooth_core::i18n::percent(b.percent), &percent(1.0), if f.down { 11.0 } else { 12.5 }, 400, c.dim);
-                                }
-                            }
-                            _ => {}
-                        }
+                // Every icon is its own button: sound mutes and takes the wheel for volume,
+                // brightness takes the wheel for brightness, the microphone mutes the microphone.
+                let side = if f.down { 7.0 } else { 9.0 };
+                f.gap(side);
+                for (n, s) in shown.iter().enumerate() {
+                    if n > 0 {
+                        f.gap(if matches!(shown[n - 1], Symbol::Microphone | Symbol::Camera) { 7.0 } else { 8.0 });
                     }
-                });
+                    let (glyph, size, col, label, act) = match (s, &st.battery) {
+                        (Symbol::Microphone, _) if st.sound.quiet == Some(true) => (g::MIC_OFF, 13.0, c.dim, tr("Microphone"), Act::Quiet(false)),
+                        (Symbol::Microphone, _) => (g::MIC, 13.0, c.warn, tr("Microphone"), Act::Quiet(true)),
+                        (Symbol::Camera, _) => (g::CAMERA, 13.0, c.good, tr("Quick settings"), Act::Toggle(What::Quick(Quick::Main))),
+                        (Symbol::Network, _) if st.net.flight => (g::AIRPLANE, 15.0, c.text, tr("Quick settings"), Act::Toggle(What::Quick(Quick::Main))),
+                        (Symbol::Network, _) => (net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim }, tr("Quick settings"), Act::Toggle(What::Quick(Quick::Main))),
+                        (Symbol::Sound, _) => (volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text }, tr("Volume"), Act::Mute),
+                        (Symbol::Brightness, _) => (g::SUN, 15.0, c.text, tr("Brightness"), Act::Brightness(ctx.monitor)),
+                        (Symbol::Battery, Some(b)) => (battery_glyph(b), 17.0, battery_color(b, &c, c.text), tr("Quick settings"), Act::Toggle(What::Quick(Quick::Main))),
+                        _ => continue,
+                    };
+                    let battery_number = match (s, &st.battery) {
+                        (Symbol::Battery, Some(b)) => {
+                            let low = b.percent <= Status::LOW && !b.plugged;
+                            match st.cfg.status.battery_percent {
+                                Percentage::Always => Some(b.percent),
+                                Percentage::Low if low => Some(b.percent),
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    };
+                    let extra = battery_number.map_or(0.0, |_| 3.0 + f.wide(&percent(1.0), if f.down { 11.0 } else { 12.5 }, 400).ceil() + 1.0);
+                    let label = label.to_string();
+                    f.add(size + 6.0 + extra, |ui, r| {
+                        let iw = size + 6.0;
+                        ui.p.icon(glyph, rect(if extra > 0.0 { r.x } else { r.cx() - iw / 2.0 }, r.y, iw, r.h), size, col);
+                        if let Some(p) = battery_number {
+                            ui.center(&smooth_core::i18n::percent(p), rect(r.x + size + 9.0, r.y, r.w - size - 9.0, r.h), 12.5, 400, c.dim);
+                        }
+                        let spot = ui.spot(r, &label, 10.0, act);
+                        spot.alt = Act::Toggle(What::Quick(Quick::Main));
+                        spot.tip = Some(label.clone());
+                    });
+                }
+                f.gap(side);
             }
             // All of a date in numbers is too long for an upright bar.
             let date = st.bar_date(if f.down && st.cfg.status.date != DateShows::Off { DateShows::Day } else { st.cfg.status.date });
             // With everything hidden there would be no island left to click on.
             let clock = st.cfg.status.shows(Symbol::Clock) || date.is_empty() && f.x == 6.0;
             if !clock && date.is_empty() {
+                chunk(f, tr("Settings"), String::new(), Some(tr("Settings").to_string()), Act::Open(What::Settings(Page::General)), &mut |f| {
+                    f.icon(g::SETTINGS, 15.0, c.dim);
+                });
                 f.gap(6.0);
                 return;
             }
@@ -737,6 +756,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.gap(7.0);
                 }
                 f.sized(&time, &like, 13.5, 600, c.text);
+            });
+            // Settings in one click, right on the bar.
+            chunk(f, tr("Settings"), String::new(), Some(tr("Settings").to_string()), Act::Open(What::Settings(Page::General)), &mut |f| {
+                f.icon(g::SETTINGS, 15.0, c.dim);
             });
             f.gap(6.0);
             return;
