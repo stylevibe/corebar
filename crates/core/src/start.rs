@@ -544,7 +544,7 @@ mod tests {
         ];
         assert_eq!(exported_xml(xml), Some(pins.clone().into()));
         assert_eq!(exported_xml(&format!("\u{feff}{xml}")), Some(pins.into()));
-        assert!(["", "{}", "<LayoutModificationTemplate/>"].iter().all(|s| exported_xml(s).map_or(true, |v| v.is_empty())));
+        assert!(["", "{}", "<LayoutModificationTemplate/>"].iter().all(|s| exported_xml(s).is_none_or(|v| v.is_empty())));
         assert_eq!(exported_xml("not a layout"), None);
     }
     #[test]

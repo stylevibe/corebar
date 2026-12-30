@@ -544,7 +544,7 @@ fn general(l: &mut List) {
     l.select(tr("Second calendar"), tr("Such as lunar days, below those of the month"), calendar_name(second), widest, Menu::SecondCalendar);
     l.section("Windows");
     if !st.installed {
-        l.button(tr("Install Smooth"), tr("Copies it to your programs and adds it to Start and to Installed apps"), tr("Install"), Act::Install);
+        l.button(tr("Install CORE Bar"), tr("Copies it to your programs and adds it to Start and to Installed apps"), tr("Install"), Act::Install);
     }
     l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
     l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
@@ -1198,9 +1198,9 @@ fn asked(o: Outcome, who: Who) -> String {
         Outcome::Missing if who == Who::Claude => tr("Claude Code was not found on this computer"),
         Outcome::Missing => tr("Codex was not found on this computer"),
         Outcome::Old => tr("Your Claude Code is too old for this. Please update it"),
-        Outcome::Silent => return tr("{} did not answer. Smooth will try again").replace("{}", if who == Who::Claude { "Claude Code" } else { "Codex" }),
+        Outcome::Silent => return tr("{} did not answer. CORE Bar will try again").replace("{}", if who == Who::Claude { "Claude Code" } else { "Codex" }),
         Outcome::Nothing => tr("It named no limits. Is it up to date and signed in with a plan?"),
-        Outcome::Spent => tr("Stopped until Smooth restarts, as asking was not free"),
+        Outcome::Spent => tr("Stopped until CORE Bar restarts, as asking was not free"),
     }
     .into()
 }
@@ -1339,7 +1339,7 @@ fn privacy(l: &mut List) {
     let cfg = &st.cfg;
     l.section(tr("What stays here"));
     l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
-    l.note(tr("Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
+    l.note(tr("Login codes are forgotten when CORE Bar closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
     l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
     if cfg.feeds.clipboard {
         l.toggle(tr("Leave out keys and tokens"), tr("Text that looks like an access key or a private key is not remembered"), cfg.feeds.skip_secrets, |c| c.feeds.skip_secrets ^= true);
@@ -1368,7 +1368,7 @@ fn about(l: &mut List) {
     let last = || u.looked.map_or(String::new(), |t| tr("looked at {}").replace("{}", &st.clock(minutes(t))));
     match (&u.stage, u.newer()) {
         (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
-        (_, Some(r)) => l.button(&title, &tr("Smooth {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
+        (_, Some(r)) => l.button(&title, &tr("CORE Bar {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
         (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
         (Stage::Failed(e), _) => l.button(&title, e, tr("Look again"), Act::LookForUpdate),
         (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),

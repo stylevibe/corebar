@@ -3,10 +3,15 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.4
+
+- CORE Bar everywhere inside the app, with settings carried over.
+- Windows 10 support: Start pinned apps, notifications and night light.
+- 32-bit build included.
+
 ## 0.7.3
 
 - The program file is now corebar.exe, with 64-bit, ARM64 and 32-bit builds.
-- Windows 10 support is being tested on Windows 10 22H2.
 
 ## 0.7.2
 

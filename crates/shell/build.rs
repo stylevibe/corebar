@@ -6,9 +6,9 @@ fn main() {
         .set_manifest_file("res/smooth.manifest")
         .set("ProductName", "CORE Bar")
         .set("FileDescription", "CORE Bar, based on Smooth")
-        .set("CompanyName", "Smooth contributors")
+        .set("CompanyName", "CORE Bar contributors")
         .set("OriginalFilename", "corebar.exe")
-        .set("InternalName", "smooth")
+        .set("InternalName", "corebar")
         .set("LegalCopyright", "Smooth contributors and CORE Bar contributors, GPL-3.0");
     if let Err(e) = r.compile() {
         // The program works without it, for those who build without the resource compiler.

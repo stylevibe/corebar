@@ -54,13 +54,45 @@ pub fn take(p: PWSTR) -> String {
     }
 }
 
-/// `%LOCALAPPDATA%\Smooth`, or `SMOOTH_HOME` for tests and portable use.
+/// `%LOCALAPPDATA%\CORE Bar`, or `COREBAR_HOME` (older: `SMOOTH_HOME`) for tests and portable use.
+/// Settings an older version kept in `%LOCALAPPDATA%\Smooth` are taken over the first time: the
+/// folder is moved, or what is missing in the new one is copied across, so nothing is lost and
+/// there are not two sets of settings.
 pub fn data_dir() -> PathBuf {
-    if let Some(p) = std::env::var_os("SMOOTH_HOME") {
+    if let Some(p) = std::env::var_os("COREBAR_HOME").or_else(|| std::env::var_os("SMOOTH_HOME")) {
         return p.into();
     }
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    base.join(smooth_core::APP)
+    let dir = base.join(smooth_core::APP);
+    static TAKEN_OVER: OnceLock<()> = OnceLock::new();
+    TAKEN_OVER.get_or_init(|| take_over(&base.join(smooth_core::OLD_APP), &dir));
+    dir
+}
+fn take_over(old: &Path, new: &Path) {
+    if !old.is_dir() || old == new {
+        return;
+    }
+    if !new.exists() && std::fs::rename(old, new).is_ok() {
+        return;
+    }
+    // Both are there, or the move failed: copy what the new folder does not have yet, never
+    // overwriting, and only remove the old folder when everything in it arrived.
+    if copy_missing(old, new) {
+        let _ = std::fs::remove_dir_all(old);
+    }
+}
+/// Whether everything under `old` is now also under `new`.
+fn copy_missing(old: &Path, new: &Path) -> bool {
+    if std::fs::create_dir_all(new).is_err() {
+        return false;
+    }
+    let mut whole = true;
+    let Ok(entries) = std::fs::read_dir(old) else { return false };
+    for entry in entries.flatten() {
+        let (from, to) = (entry.path(), new.join(entry.file_name()));
+        whole &= if from.is_dir() { copy_missing(&from, &to) } else { to.exists() || std::fs::copy(&from, &to).is_ok() };
+    }
+    whole
 }
 
 pub fn now() -> i64 {

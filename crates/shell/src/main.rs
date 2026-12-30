@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 use windows::Win32::UI::HiDpi::*;
 
-const HELP: &str = "smooth [option]
+const HELP: &str = "corebar [option]
   (nothing)     start, or open the settings of the running copy
   --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
   --quit        end the running copy
@@ -104,6 +104,7 @@ fn run(trial: bool) {
         taskbar::give_back(PATIENCE);
         guard::start();
         if !how.hands_off {
+            install::migrate_old();
             install::mend_autostart();
         }
     }
