@@ -132,7 +132,7 @@ fn tells_beside(st: &State, monitor: isize) -> bool {
 /// that it tells moves the others.
 fn lay_pill(st: &State, sh: &Shared, ctx: Ctx, all: &mut Vec<(Island, Rect)>) {
     let (edge, screen, margin) = (st.cfg.bar.edge, (ctx.w, ctx.h), st.cfg.bar.distance);
-    let (len, deep) = edge.turn(bar::size(st, sh, *ctx, Island::Pill));
+    let (len, deep) = edge.turn(bar::size(st, sh, ctx, Island::Pill));
     match all.iter_mut().find(|p| p.0 == Island::Pill) {
         Some((_, r)) => {
             let most = (edge.turn(screen).0 - margin - len).max(margin);
