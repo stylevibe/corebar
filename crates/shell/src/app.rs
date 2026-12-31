@@ -907,6 +907,9 @@ impl App {
                     }
                 }
                 self.power();
+                // A wallpaper changed by hand in Windows is picked up here too, so the bar
+                // colour follows it even when no change message arrived.
+                self.wallpaper();
                 self.look_at_keyboard();
                 self.screen_time();
                 self.partials();
@@ -1970,6 +1973,10 @@ impl App {
                 }
             }),
             Msg::ChosenTool(t, path) => self.set(move |c| *c.tools.slot(t) = path.clone()),
+            Msg::PhotoReady(mode, file, monitor) => match file {
+                Some(path) => self.use_picture(&path, mode, monitor, Some(0)),
+                None => self.say(tr("Wallpaper and lock screen"), tr("That did not work. Check the internet and try again.")),
+            },
             Msg::ChosenPicture(lock, path) => {
                 let monitor = self.screens.first().map_or(0, |s| s.m.id);
                 self.use_picture(&path, lock as u8, monitor, None);

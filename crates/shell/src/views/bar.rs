@@ -456,7 +456,7 @@ pub fn device_color(percent: u8, c: &Palette) -> Color {
 /// The symbols that open the quick settings, from left to right.
 fn symbols(st: &State) -> Vec<Symbol> {
     let all = [
-        (Symbol::Microphone, !st.in_use.microphone.is_empty()),
+        (Symbol::Microphone, true),
         (Symbol::Camera, !st.in_use.camera.is_empty()),
         (Symbol::Network, true),
         (Symbol::Sound, true),
@@ -688,7 +688,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     }
                     let (glyph, size, col, label, act) = match (s, &st.battery) {
                         (Symbol::Microphone, _) if st.sound.quiet == Some(true) => (g::MIC_OFF, 13.0, c.dim, tr("Microphone"), Act::Quiet(false)),
-                        (Symbol::Microphone, _) => (g::MIC, 13.0, c.warn, tr("Microphone"), Act::Quiet(true)),
+                        (Symbol::Microphone, _) if !st.in_use.microphone.is_empty() => (g::MIC, 13.0, c.warn, tr("Microphone"), Act::Quiet(true)),
+                        (Symbol::Microphone, _) => (g::MIC, 13.0, c.text, tr("Microphone"), Act::Quiet(true)),
                         (Symbol::Camera, _) => (g::CAMERA, 13.0, c.good, tr("Quick settings"), Act::Toggle(What::Quick(Quick::Main))),
                         (Symbol::Network, _) if st.net.flight => (g::AIRPLANE, 15.0, c.text, tr("Quick settings"), Act::Toggle(What::Quick(Quick::Main))),
                         (Symbol::Network, _) => (net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim }, tr("Quick settings"), Act::Toggle(What::Quick(Quick::Main))),
@@ -1934,7 +1935,7 @@ mod tests {
         assert_eq!(says(&st), "Airplane mode Lighthouse");
         st.cfg.status.show(Symbol::Network, false);
         st.in_use.microphone = vec!["C:\\Recorder.exe".into()];
-        assert_eq!((symbols(&st), opens_quick(&st)), (vec![Symbol::Microphone], false), "a program that listens does not do so for ever");
+        assert_eq!((symbols(&st), opens_quick(&st)), (vec![Symbol::Microphone], false), "the microphone button is always there to mute and unmute");
         assert_eq!(says(&st), "Recorder is listening");
         // With nothing left the time stays, or there would be nothing to point at.
         let sh = smooth_compose::Gfx::fonts().unwrap();

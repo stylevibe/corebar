@@ -17,7 +17,7 @@ use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::toast::Click;
 use smooth_core::{feeds, quickadd, rect, Rect};
-use smooth_platform::{apps, audio, clipboard, desks, media, net, notify, power, stats, taskbar, tray, util, vault, wallpaper, wins};
+use smooth_platform::{apps, audio, clipboard, desks, media, net, notify, power, stats, taskbar, tray, util, vault, wallpaper, web, wins};
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
 
@@ -614,7 +614,9 @@ impl App {
             }
             // Shown only once it is true: somebody relies on not being heard.
             Act::Quiet(on) => {
+                self.st.sound.quiet = Some(on);
                 let _ = self.to.audio.send(audio::Cmd::MuteMicrophones(on));
+                self.dirty |= topic::SOUND;
             }
             Act::MuteApp(exe, on) => {
                 for s in self.st.sound.sessions.iter_mut().filter(|s| s.exe == exe) {
@@ -651,23 +653,19 @@ impl App {
                 })
             }
             Act::Design(which, mode) => {
-                // The two black designs are picture files; the themes are drawn in code (see designs.rs).
-                let made: Vec<u8>;
-                let (name, bytes): (&str, &[u8]) = match which {
-                    0 => ("corebar-black-rings.png", include_bytes!("../../../assets/corebar-black-rings.png")),
-                    1 => ("corebar-black-clock.png", include_bytes!("../../../assets/corebar-black-clock.png")),
-                    _ => match crate::designs::theme(which) {
-                        Some((name, png)) => {
-                            made = png;
-                            (name, &made)
-                        }
-                        None => {
-                            self.say(tr("Wallpaper and lock screen"), tr("That did not work"));
-                            return;
-                        }
-                    },
-                };
-                self.use_design(name, bytes, mode, at.monitor, Some(which));
+                // A real photograph from Unsplash: fetch the full picture, then set it.
+                let Some(photo) = smooth_core::photos::PHOTOS.get(which as usize) else { return };
+                self.say(tr("Wallpaper and lock screen"), tr("Downloading the picture..."));
+                let (link, url, monitor) = (self.link.clone(), photo.full(), at.monitor);
+                util::thread("photo", move || {
+                    let file = web::fetch(&url, 16 << 20, |_| {}).ok().and_then(|bytes| {
+                        let dir = util::data_dir().join("designs");
+                        let _ = std::fs::create_dir_all(&dir);
+                        let path = dir.join(format!("corebar-photo-{}.jpg", util::now()));
+                        std::fs::write(&path, bytes).ok().map(|_| path.to_string_lossy().into_owned())
+                    });
+                    link.send(crate::jobs::Msg::PhotoReady(mode, file, monitor));
+                });
             }
             Act::CustomDesign(mode) => {
                 let (colour, pattern) = (self.st.cfg.design.custom_colour.clone(), self.st.cfg.design.custom_pattern);
@@ -959,19 +957,12 @@ impl App {
         if wallpaper::set(path, x, y) {
             if mode == 2 {
                 // The whole theme: the bar takes the design's colour, and the idle screen matches.
-                let accent = which.map_or_else(|| self.st.cfg.design.custom_colour.clone(), |w| crate::designs::accent(w).into());
-                let idle = match which {
-                    Some(2) => IdleTheme::Coffee,
-                    Some(3) => IdleTheme::Magic,
-                    Some(4) => IdleTheme::Vintage,
-                    Some(5) => IdleTheme::Dragon,
-                    Some(6) => IdleTheme::Hero,
-                    _ => IdleTheme::Black,
-                };
+                // The bar colour is picked from the photograph itself; the idle screen stays dark.
+                let custom = which.is_none().then(|| self.st.cfg.design.custom_colour.clone());
                 self.set(move |c| {
-                    c.look.accent = accent;
+                    c.look.accent = custom.clone().unwrap_or_default();
                     c.look.theme = Theme::Dark;
-                    c.idle.theme = idle;
+                    c.idle.theme = IdleTheme::Black;
                 });
                 self.say(tr("Theme"), tr("Wallpaper and bar colours are set. The bar matches the picture now."));
             } else {

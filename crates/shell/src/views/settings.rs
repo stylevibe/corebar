@@ -267,8 +267,8 @@ impl List<'_, '_, '_> {
             CustomPattern::Plain => "plain",
         };
         let mut all: Vec<(String, &'static str, Act)> = vec![(format!("design:custom:{}:{pattern}", cfg.custom_colour), tr("My design"), Act::CustomDesign(mode))];
-        for (which, name) in DESIGNS {
-            all.push((format!("design:{which}"), tr(name), Act::Design(which, mode)));
+        for (which, photo) in smooth_core::photos::PHOTOS.iter().enumerate() {
+            all.push((format!("photo:{which}"), tr(photo.name), Act::Design(which as u8, mode)));
         }
         for row in all.chunks(3) {
             let cells = self.a.cut_top(118.0).columns(3, 10.0);
@@ -607,22 +607,6 @@ fn stand_ins(l: &mut List) {
     }
 }
 
-/// The designs that come with CORE Bar, by number and name. The pictures are in designs.rs.
-const DESIGNS: [(u8, &str); 12] = [
-    (0, "Black rings"),
-    (1, "Black clock"),
-    (2, "Coffee"),
-    (3, "Magic school"),
-    (4, "Vintage"),
-    (5, "Dragon"),
-    (6, "Hero"),
-    (7, "Mountains"),
-    (8, "Ocean"),
-    (9, "Forest"),
-    (10, "Sunset"),
-    (11, "City night"),
-];
-
 /// Make your own design: a colour and a pattern. It is the first picture in every list below.
 fn custom_design(l: &mut List) {
     let cfg = &l.ui.st.cfg;
@@ -701,16 +685,16 @@ fn look(l: &mut List) {
     let wide = l.ui.p.measure(font, 13.0, 600).max(100.0);
     l.select(tr("Typeface"), "", font, wide, Menu::Fonts);
     l.section(tr("Themes"));
-    l.note(tr("One tap sets the wallpaper and the bar colours together. Pick a picture below."));
+    l.note(tr("Real photographs from Unsplash. One tap sets the wallpaper and the bar colours together."));
     l.designs(2);
     l.section(tr("Wallpaper"));
-    l.note(tr("Create your own, pick a picture below, or choose one from your files. The bar colour matches the picture by itself."));
+    l.note(tr("Real photographs from Unsplash. Tap one and it downloads and sets itself. The bar colour matches the picture by itself."));
     custom_design(l);
     l.button(tr("Select wallpaper from your files"), tr("A picture from this PC"), tr("Choose"), Act::ChoosePicture(false));
     l.designs(0);
     l.button(tr("More wallpapers"), tr("Pictures from this PC and from Windows"), tr("Open"), Act::Toggle(What::Widget(Island::Wallpaper)));
     l.section(tr("Lock screen"));
-    l.note(tr("The picture Windows shows before you sign in. Create your own, or pick one below."));
+    l.note(tr("The picture Windows shows before you sign in. Real photographs from Unsplash, tap one to set it."));
     l.button(tr("Select lock screen picture from your files"), tr("A picture from this PC"), tr("Choose"), Act::ChoosePicture(true));
     l.designs(1);
     l.button(tr("Windows lock screen settings"), "", tr("Open"), Act::Url("ms-settings:lockscreen".into()));
