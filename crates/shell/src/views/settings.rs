@@ -897,7 +897,11 @@ fn pill(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     l.section(tr("Pill"));
-    l.pick(tr("Where the small bar sits"), tr("Top middle is like a phone island, under the camera"), picks!(cfg.pill.at, pill.at; tr("In the bar") => IslandAt::Bar, tr("Top middle") => IslandAt::Top, tr("Bottom middle") => IslandAt::Bottom));
+    l.pick(
+        tr("Where the small bar sits"),
+        tr("Top middle is like a phone island, under the camera"),
+        picks!(cfg.pill.at, pill.at; tr("In the bar") => IslandAt::Bar, tr("Top middle") => IslandAt::Top, tr("Bottom middle") => IslandAt::Bottom),
+    );
     let rests = at_rest();
     let widest = rests.iter().map(|r| l.ui.p.measure(r.1, 13.0, 600)).fold(0.0, f32::max);
     let label = rests.iter().find(|r| r.0 == cfg.pill.at_rest).map_or("", |r| r.1);
@@ -996,7 +1000,11 @@ fn switcher(l: &mut List) {
     }
     l.section("Alt+Tab");
     l.pick(tr("Place on the screen"), "", picks!(cfg.switcher.place, switcher.place; tr("Middle") => SwitcherAt::Middle, tr("At the bar") => SwitcherAt::Bar));
-    l.pick(tr("How the windows look"), "", picks!(cfg.switcher.style, switcher.style; tr("Grid") => SwitchStyle::Classic, "Flip 3D" => SwitchStyle::Flip3d, "Cover Flow" => SwitchStyle::CoverFlow, tr("Fan") => SwitchStyle::Fan, tr("Carousel") => SwitchStyle::Carousel, tr("Stack") => SwitchStyle::Stack, tr("Zoom grid") => SwitchStyle::Zoom));
+    l.pick(
+        tr("How the windows look"),
+        "",
+        picks!(cfg.switcher.style, switcher.style; tr("Grid") => SwitchStyle::Classic, "Flip 3D" => SwitchStyle::Flip3d, "Cover Flow" => SwitchStyle::CoverFlow, tr("Fan") => SwitchStyle::Fan, tr("Carousel") => SwitchStyle::Carousel, tr("Stack") => SwitchStyle::Stack, tr("Zoom grid") => SwitchStyle::Zoom),
+    );
     l.toggle(tr("Only windows of this screen"), tr("The one the pointer is on"), cfg.switcher.this_screen, |c| c.switcher.this_screen ^= true);
     l.toggle(tr("Choose only by click"), tr("Pointing at a window does not select it"), cfg.switcher.by_click, |c| c.switcher.by_click ^= true);
 }
@@ -1028,13 +1036,11 @@ fn home(l: &mut List) {
     l.section(tr("Timer and focus"));
     l.toggle(tr("Ring when the time is up"), "", cfg.home.ring, |c| c.home.ring ^= true);
     l.pick(tr("Quick timers"), tr("Minutes"), picks!(cfg.home.timers, home.timers; "3 · 10" => [3, 10], "5 · 15" => [5, 15], "10 · 30" => [10, 30], "20 · 60" => [20, 60]));
-    l.pick(tr("Work and break together"), tr("Focus minutes, then break minutes"), &[(25, 5), (45, 10), (60, 15), (90, 20)].map(|(work, rest)| {
-        (
-            match (work, rest) { (25, 5) => "25 + 5", (45, 10) => "45 + 10", (60, 15) => "60 + 15", _ => "90 + 20" },
-            cfg.home.focus_minutes == work && cfg.home.break_minutes == rest,
-            Rc::new(move |c: &mut Config| (c.home.focus_minutes, c.home.break_minutes) = (work, rest)) as Change,
-        )
-    }));
+    l.pick(tr("Work and break together"), tr("Focus minutes, then break minutes"), &[(25, 5), (45, 10), (60, 15), (90, 20)].map(|(work, rest)| (
+        match (work, rest) { (25, 5) => "25 + 5", (45, 10) => "45 + 10", (60, 15) => "60 + 15", _ => "90 + 20" },
+        cfg.home.focus_minutes == work && cfg.home.break_minutes == rest,
+        Rc::new(move |c: &mut Config| (c.home.focus_minutes, c.home.break_minutes) = (work, rest)) as Change,
+    )));
     l.pick(tr("Focus"), tr("Minutes of quiet work"), picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "50" => 50, "60" => 60, "90" => 90));
     l.pick(tr("Break after focus"), tr("Starts by itself when focus ends"), picks!(cfg.home.break_minutes, home.break_minutes; tr("Off") => 0, "5" => 5, "10" => 10, "15" => 15, "20" => 20));
     l.note(tr("While focus runs, new notifications wait quietly. When it ends, you see what came in."));

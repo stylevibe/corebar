@@ -111,7 +111,13 @@ fn calendar(ui: &mut Ui, a: Rect, today: Date, p: &Pal) {
         if d == today {
             ui.p.fill(r.center(30.0, 30.0), 9.0, p.accent);
         }
-        let col = if d == today { p.bg } else if d.m == today.m { p.dim } else { p.faint };
+        let col = if d == today {
+            p.bg
+        } else if d.m == today.m {
+            p.dim
+        } else {
+            p.faint
+        };
         ui.center(&d.d.to_string(), r, 13.0, 500, col);
     }
 }

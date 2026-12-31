@@ -914,8 +914,7 @@ impl App {
                 self.partials();
                 // The idle screen, after the computer is left alone. Not over a game or a playing video.
                 let idle = &self.st.cfg.idle;
-                if idle.on && idle.minutes > 0 && self.visible && !self.game && self.panel().is_none()
-                    && !self.st.track.as_ref().is_some_and(|t| t.playing)
+                if idle.on && idle.minutes > 0 && self.visible && !self.game && self.panel().is_none() && !self.st.track.as_ref().is_some_and(|t| t.playing)
                     && util::idle_seconds() >= idle.minutes * 60
                 {
                     self.st.idle_at = Some(Instant::now());
@@ -1656,7 +1655,12 @@ impl App {
                     if let Some(d) = n.devices.iter().find(|d| d.connected && !st.net.devices.iter().any(|o| o.name == d.name && o.connected)) {
                         let name = d.name.clone();
                         st.hush();
-                        st.hint = Some(Hint { glyph: crate::ui::g::BLUETOOTH, what: format!("{} {}", name, smooth_core::i18n::tr("connected")), how: "", until: Instant::now() + Duration::from_millis(2600) });
+                        st.hint = Some(Hint {
+                            glyph: crate::ui::g::BLUETOOTH,
+                            what: format!("{} {}", name, smooth_core::i18n::tr("connected")),
+                            how: "",
+                            until: Instant::now() + Duration::from_millis(2600),
+                        });
                         self.dirty |= topic::PILL;
                     }
                 }
