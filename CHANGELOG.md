@@ -3,6 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.0
+
+- Real photographs from Unsplash for wallpaper, lock screen and themes. Tap a picture, it downloads and sets itself
+- The bar colour follows the desktop wallpaper, even one set by hand in Windows.
+- Microphone button is always on the bar: click to mute, click again to unmute. Speaker click mutes too.
+- Notifications show in the island, and the Windows banners stay hidden.
+- The bar stays in place on small screens, islands do not lie on each other.
+
 ## 0.7.9
 
 - Wallpaper, lock screen and themes are separate parts of Appearance, with little pictures to choose from

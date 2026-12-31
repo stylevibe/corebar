@@ -135,6 +135,8 @@ pub enum Msg {
     ChosenTool(Tool, String),
     /// A picture from the user's own files: lock screen instead of wallpaper, and where it is.
     ChosenPicture(bool, String),
+    /// A photograph that was fetched: mode, file, screen. `None` file means it did not arrive.
+    PhotoReady(u8, Option<String>, isize),
     /// The settings are in the file the user chose, or what went wrong.
     Kept(Result<(), String>),
     /// Settings from such a file; `None` if there are none in it.

@@ -79,6 +79,15 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     for i in items.iter_mut().filter(|i| i.kind == Island::Apps) {
         i.w = long(*ctx, Island::Apps);
     }
+    // On a small screen the apps island gives up room first, so the islands never lie on each
+    // other or slide about while they are pointed at.
+    let total: f32 = items.iter().map(|i| i.w + GAP).sum();
+    let room = width - margin * 2.0 + GAP;
+    if total > room {
+        if let Some(apps) = items.iter_mut().find(|i| i.kind == Island::Apps) {
+            apps.w = (apps.w - (total - room)).max(bar::SLOT);
+        }
+    }
     let [left, middle, right] = Bar::ZONES.map(|z| items.iter().filter(|i| bar.zone(i.kind) == Some(z)).copied().collect::<Vec<_>>());
     let mut placed = rows([&left, &middle, &right], width, GAP, margin);
     if let Some((i, s)) = grown {
