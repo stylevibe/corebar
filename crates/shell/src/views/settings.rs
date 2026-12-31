@@ -401,6 +401,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "status.devices",
             "status.keyboard",
             "status.keyboard_pill",
+            "pill.at",
             "pill.at_rest",
             "pill.brightness",
             "pill.changes",
@@ -432,6 +433,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "switcher.place",
             "switcher.by_click",
             "switcher.this_screen",
+            "switcher.style",
         ],
         Page::Home => &[
             "home.media",
@@ -445,6 +447,11 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "home.timers",
             "home.remind_minutes",
             "home.ring",
+            "idle.on",
+            "idle.minutes",
+            "idle.style",
+            "idle.theme",
+            "idle.countdown",
         ],
         Page::Quick => &["quick.tiles", "quick.percent", "quick.all_screens", "quick.chime", "quick.drives"],
         Page::Search => &[
