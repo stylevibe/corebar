@@ -2902,7 +2902,7 @@ impl App {
                 self.later(Tick::Stats, 0);
             }
             What::Settings(page) => {
-                if page == smooth_core::config::Page::Wallpaper {
+                if page == crate::state::Page::Wallpaper {
                     jobs::wallpapers(&self.link);
                 }
                 self.st.drafts.remove(&Field::Find);
