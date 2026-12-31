@@ -3,7 +3,7 @@ use crate::state::{Pill, State, What};
 use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
-use smooth_core::config::{AtRest, Bar, Corner, Edge, Island, IslandAt, Zone};
+use smooth_core::config::{AppsFit, AtRest, Bar, Corner, Edge, Island, IslandAt, Zone};
 use smooth_core::layout::{fit_apps, grow, make_room, rows, Item, Placed, Seat};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
@@ -65,9 +65,19 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
         let (least, room) = (10.0 + always, width - margin * 2.0 - others - titles);
-        ctx.apps = fit_apps(n, bar::SLOT, least, room);
-        if ctx.apps >= n.min(4) && room >= least {
-            break;
+        if bar.apps_fit == AppsFit::Inline {
+            // All apps stay in one line: the buttons and icons shrink instead of hiding behind three dots.
+            ctx.apps = n;
+            ctx.slot = if n == 0 { bar::SLOT } else { ((room - least) / n as f32).clamp(20.0, bar::SLOT) };
+            if room >= least + n as f32 * 24.0 {
+                break;
+            }
+        } else {
+            ctx.slot = bar::SLOT;
+            ctx.apps = fit_apps(n, bar::SLOT, least, room);
+            if ctx.apps >= n.min(4) && room >= least {
+                break;
+            }
         }
         // Too tight: apps matter more than the widgets, and those furthest from the pill go first. What only is to be
         // clicked goes after all that is to be read.
@@ -85,7 +95,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let room = width - margin * 2.0 + GAP;
     if total > room {
         if let Some(apps) = items.iter_mut().find(|i| i.kind == Island::Apps) {
-            apps.w = (apps.w - (total - room)).max(bar::SLOT);
+            apps.w = (apps.w - (total - room)).max(ctx.slot);
         }
     }
     let [left, middle, right] = Bar::ZONES.map(|z| items.iter().filter(|i| bar.zone(i.kind) == Some(z)).copied().collect::<Vec<_>>());
@@ -282,7 +292,7 @@ mod tests {
     use smooth_platform::stats::{Disk, Stats};
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
+        (Ctx { apps: 0, slot: 42.0, monitor: 0, w, h }, State::new(Default::default(), look))
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
@@ -621,6 +631,8 @@ mod tests {
         let (ctx, mut st) = screen(1366.0, 768.0);
         let task = |n: usize| smooth_core::tasks::Task { id: n.to_string(), windows: vec![n as isize], pinned: false };
         st.tasks = (1..40).map(task).collect();
+        assert!(!more_apps(&st, &sh, ctx), "in one line by default");
+        st.cfg.bar.apps_fit = AppsFit::Dots;
         assert!(more_apps(&st, &sh, ctx));
         // Their windows were closed while the panel with the rest was open.
         st.tasks.truncate(4);

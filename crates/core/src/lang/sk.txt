@@ -1072,3 +1072,7 @@ Vintage town = Vintage town
 Dark storm = Dark storm
 Galaxy = Galaxy
 Cafe coffee = Cafe coffee
+Apps on the bar = Apps on the bar
+All in one line, or extra apps behind three dots = All in one line, or extra apps behind three dots
+Apps in one line = Apps in one line
+Extra apps in three dots = Extra apps in three dots

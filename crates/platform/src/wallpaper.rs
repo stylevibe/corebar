@@ -150,7 +150,7 @@ pub fn set(path: &str, x: i32, y: i32) -> bool {
 /// ones that come with Windows.
 pub fn choices(max: usize) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    let mut push = |out: &mut Vec<String>, p: std::path::PathBuf| {
+    let push = |out: &mut Vec<String>, p: std::path::PathBuf| {
         let p = p.to_string_lossy().into_owned();
         if !out.iter().any(|x| x.eq_ignore_ascii_case(&p)) {
             out.push(p);

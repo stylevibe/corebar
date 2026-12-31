@@ -32,6 +32,10 @@ choice!(
     Several { Next, Show, Apart }
 );
 choice!(
+    /// Many apps on the bar: all in one line with smaller icons, or the extra ones behind three dots.
+    AppsFit { Inline, Dots }
+);
+choice!(
     /// Which apps show their windows while somebody points at them.
     Previews { Always, Several, Never }
 );
@@ -564,6 +568,7 @@ pub struct Bar {
     pub recycle_bin: bool,
     pub middle_click_closes: bool,
     pub several: Several,
+    pub apps_fit: AppsFit,
     pub wheel: Wheel,
     pub marks: Marks,
     /// So many apps that were used lately stay at the end.
@@ -1211,6 +1216,7 @@ impl Default for Bar {
             recycle_bin: false,
             middle_click_closes: false,
             several: Several::Next,
+            apps_fit: AppsFit::Inline,
             wheel: Wheel::Nothing,
             marks: Marks::Dots,
             recent: 0,
