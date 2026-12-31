@@ -11,7 +11,7 @@ use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, Thumbs};
 use smooth_core::color::Color;
-use smooth_core::config::{Backing, Corner, Edge, Island, StartAt, SwitcherAt, TrayDrop};
+use smooth_core::config::{Backing, Corner, Edge, Island, IslandAt, StartAt, SwitcherAt, TrayDrop};
 use smooth_core::layout::Seat;
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
@@ -109,6 +109,11 @@ pub fn place_of(st: &State, sh: &Shared, ctx: Ctx, p: &Panel, apps: Option<Rect>
         What::Menu(_) => layout::at(st, ctx, p.from.x, p.from.y, s),
         // Magnified apps reach above the bar.
         What::Tip(_) => layout::above(st, ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
+        // A panel from a top island opens below it, not above the screen.
+        w if panel_owner(w) == Some(Island::Pill) && st.cfg.pill.at == IslandAt::Top && !st.cfg.bar.edge.upright() => {
+            let x = (p.from.cx() - s.0 / 2.0).clamp(8.0, (ctx.w - s.0 - 8.0).max(8.0));
+            rect(x, (p.from.bottom() + 10.0).min((ctx.h - s.1 - 8.0).max(8.0)), s.0, s.1)
+        }
         w if floats(st, w) => layout::popover(st, ctx, p.from, s),
         _ => layout::above(st, ctx, p.from, s, 10.0),
     }
@@ -119,7 +124,7 @@ fn centred(st: &State, w: &What) -> bool {
     *w == What::Start && st.cfg.search.start_at == StartAt::Middle
 }
 pub fn in_the_middle(w: &What) -> bool {
-    matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher)
+    matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher | What::Idle)
 }
 
 /// Room around the bar for its shadow, for magnified apps and for the light where the pointer calls it.

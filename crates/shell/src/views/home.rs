@@ -200,7 +200,7 @@ pub fn draw(ui: &mut Ui) {
                     let b = rect(list.cx() - 80.0, list.bottom() - 44.0, 160.0, 32.0);
                     ui.button(b, None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-notifications".into()));
                 }
-                Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
+                Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("New messages from your apps and phone will wait here")),
                 Tab::Lyrics => no_words(ui, list),
             }
         } else {

@@ -46,6 +46,8 @@ pub enum What {
     /// A new version, and what is new in it.
     Update,
     Switcher,
+    /// The idle screen: flip clock, countdown or big numbers.
+    Idle,
     Quick(Quick),
     Widget(Island),
     Weather,
@@ -718,6 +720,10 @@ pub struct State {
     /// The brightness, 0–1, after its keys were pressed, and until when the pill shows it.
     pub light: Option<(f32, Instant)>,
     pub hint: Option<Hint>,
+    /// When the idle screen came, for its countdown.
+    pub idle_at: Option<Instant>,
+    /// Downloads still coming: name and bytes so far.
+    pub partials: Vec<(String, u64)>,
     pub keys: Option<Keys>,
     /// How bright the panel is in percent, if Windows tells.
     pub bright: Option<u8>,
@@ -922,6 +928,8 @@ impl State {
             lyrics: None,
             light: None,
             hint: None,
+            idle_at: None,
+            partials: vec![],
             keys: None,
             bright: None,
             tray: vec![],

@@ -3,7 +3,7 @@ use crate::state::{Pill, State, What};
 use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
-use smooth_core::config::{AtRest, Bar, Corner, Edge, Island, Zone};
+use smooth_core::config::{AtRest, Bar, Corner, Edge, Island, IslandAt, Zone};
 use smooth_core::layout::{fit_apps, grow, make_room, rows, Item, Placed, Seat};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
@@ -51,6 +51,11 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
     // A panel that grows out of the pill brings it back while it is open.
     if (st.pill_away(ctx.monitor) && grown.is_none_or(|g| g.0 != Island::Pill)) || tells_beside(st, ctx.monitor) {
+        items.retain(|i| i.kind != Island::Pill);
+    }
+    // A motion island at the top or bottom middle stands on its own, clear of the bar row.
+    let detached = st.cfg.pill.at != IslandAt::Bar && !edge.upright();
+    if detached {
         items.retain(|i| i.kind != Island::Pill);
     }
     // The apps take what the others leave.
@@ -101,6 +106,15 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         (p.kind, edge.place((ctx.w, ctx.h), Seat { at: p.x, len: p.w, off: margin + (bar::PILL_H - rest) / 2.0, deep }))
     };
     let mut out: Vec<_> = placed.into_iter().map(place).collect();
+    if detached && !(st.pill_away(ctx.monitor) && grown.is_none_or(|g| g.0 != Island::Pill)) {
+        let (w, h) = match grown {
+            Some((Island::Pill, s)) => s,
+            _ => (bar::size(st, sh, *ctx, Island::Pill).0, bar::pill_height(st, ctx.monitor)),
+        };
+        let x = ((ctx.w - w) / 2.0).round().clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
+        let y = if st.cfg.pill.at == IslandAt::Top { MARGIN } else { (ctx.h - h - MARGIN).max(MARGIN) };
+        out.push((Island::Pill, rect(x, y, w, h)));
+    }
     if edge.upright() && !st.pill_away(ctx.monitor) {
         lay_pill(st, sh, *ctx, &mut out);
     }

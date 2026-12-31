@@ -394,6 +394,12 @@ impl App {
 
     /// The pointer is at a point of screen `n`, or has left it.
     pub fn point(&mut self, n: usize, at: Option<(f32, f32)>) {
+        // Moving the mouse wakes the idle screen.
+        if at.is_some() && self.panel() == Some(&What::Idle) && self.st.idle_at.is_some_and(|t| t.elapsed().as_secs() >= 2) {
+            self.st.idle_at = None;
+            self.close(false);
+            return;
+        }
         let win = self.screens[n].input;
         let hit = at.and_then(|(x, y)| self.screens[n].hit(&self.st, x, y)).filter(|(s, _)| self.modal_allows(*s)).map(|(s, p)| (win, s, p));
         self.pointer = at.map(|(x, y)| (win, x, y));

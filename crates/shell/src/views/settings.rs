@@ -401,6 +401,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "status.devices",
             "status.keyboard",
             "status.keyboard_pill",
+            "pill.at",
             "pill.at_rest",
             "pill.brightness",
             "pill.changes",
@@ -432,6 +433,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "switcher.place",
             "switcher.by_click",
             "switcher.this_screen",
+            "switcher.style",
         ],
         Page::Home => &[
             "home.media",
@@ -445,6 +447,11 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "home.timers",
             "home.remind_minutes",
             "home.ring",
+            "idle.on",
+            "idle.minutes",
+            "idle.style",
+            "idle.theme",
+            "idle.countdown",
         ],
         Page::Quick => &["quick.tiles", "quick.percent", "quick.all_screens", "quick.chime", "quick.drives"],
         Page::Search => &[
@@ -610,11 +617,19 @@ fn look(l: &mut List) {
     let wide = l.ui.p.measure(font, 13.0, 600).max(100.0);
     l.select(tr("Typeface"), "", font, wide, Menu::Fonts);
     l.section(tr("Wallpaper and lock screen"));
-    l.note(tr("Two black designs that come with CORE Bar. Use one as your wallpaper, or as your lock screen."));
-    l.button(tr("Black rings"), tr("Dark, with orange rings"), tr("Wallpaper"), Act::Design(0, false));
-    l.button(tr("Black rings"), tr("Dark, with orange rings"), tr("Lock screen"), Act::Design(0, true));
-    l.button(tr("Black clock"), tr("Dark notebook page, with a clock"), tr("Wallpaper"), Act::Design(1, false));
-    l.button(tr("Black clock"), tr("Dark notebook page, with a clock"), tr("Lock screen"), Act::Design(1, true));
+    l.note(tr("Designs that come with CORE Bar. Use one as your wallpaper, or as your lock screen."));
+    for (which, name, about) in [
+        (0, tr("Black rings"), tr("Dark, with orange rings")),
+        (1, tr("Black clock"), tr("Dark notebook page, with a clock")),
+        (2, tr("Coffee"), tr("Warm brown, with a cup")),
+        (3, tr("Magic school"), tr("Deep blue and gold, with a moon")),
+        (4, tr("Vintage"), tr("Old city grey and gold, with a watch")),
+        (5, tr("Dragon"), tr("Dark red, with flames")),
+        (6, tr("Hero"), tr("Blue and red, with a shield")),
+    ] {
+        l.button(name, about, tr("Wallpaper"), Act::Design(which, false));
+        l.button(name, about, tr("Lock screen"), Act::Design(which, true));
+    }
     l.button(tr("More wallpapers"), tr("Pictures from this PC and from Windows"), tr("Open"), Act::Toggle(What::Widget(Island::Wallpaper)));
     l.button(tr("Windows lock screen settings"), "", tr("Open"), Act::Url("ms-settings:lockscreen".into()));
     l.section(tr("Motion"));
@@ -889,6 +904,11 @@ fn pill(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     l.section(tr("Pill"));
+    l.pick(
+        tr("Where the small bar sits"),
+        tr("Top middle is like a phone island, under the camera"),
+        picks!(cfg.pill.at, pill.at; tr("In the bar") => IslandAt::Bar, tr("Top middle") => IslandAt::Top, tr("Bottom middle") => IslandAt::Bottom),
+    );
     let rests = at_rest();
     let widest = rests.iter().map(|r| l.ui.p.measure(r.1, 13.0, 600)).fold(0.0, f32::max);
     let label = rests.iter().find(|r| r.0 == cfg.pill.at_rest).map_or("", |r| r.1);
@@ -987,6 +1007,11 @@ fn switcher(l: &mut List) {
     }
     l.section("Alt+Tab");
     l.pick(tr("Place on the screen"), "", picks!(cfg.switcher.place, switcher.place; tr("Middle") => SwitcherAt::Middle, tr("At the bar") => SwitcherAt::Bar));
+    l.pick(
+        tr("How the windows look"),
+        "",
+        picks!(cfg.switcher.style, switcher.style; tr("Grid") => SwitchStyle::Classic, "Flip 3D" => SwitchStyle::Flip3d, "Cover Flow" => SwitchStyle::CoverFlow, tr("Fan") => SwitchStyle::Fan, tr("Carousel") => SwitchStyle::Carousel, tr("Stack") => SwitchStyle::Stack, tr("Zoom grid") => SwitchStyle::Zoom),
+    );
     l.toggle(tr("Only windows of this screen"), tr("The one the pointer is on"), cfg.switcher.this_screen, |c| c.switcher.this_screen ^= true);
     l.toggle(tr("Choose only by click"), tr("Pointing at a window does not select it"), cfg.switcher.by_click, |c| c.switcher.by_click ^= true);
 }
@@ -994,6 +1019,20 @@ fn switcher(l: &mut List) {
 fn home(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
+    l.section(tr("Idle screen"));
+    l.toggle(tr("Idle screen"), tr("A big clock when the computer is left alone. Move the mouse to go back"), cfg.idle.on, |c| c.idle.on ^= true);
+    if cfg.idle.on {
+        l.pick(tr("Comes after"), tr("Minutes alone"), picks!(cfg.idle.minutes, idle.minutes; "1" => 1, "3" => 3, "5" => 5, "10" => 10, "15" => 15));
+        l.pick(tr("What it shows"), "", picks!(cfg.idle.style, idle.style; tr("Flip clock") => IdleStyle::FlipClock, tr("Countdown") => IdleStyle::Countdown, tr("Big numbers") => IdleStyle::Stats));
+        l.pick(
+            tr("Idle screen colours"),
+            tr("Same designs can be wallpaper and lock screen too"),
+            picks!(cfg.idle.theme, idle.theme; tr("Black") => IdleTheme::Black, tr("Coffee") => IdleTheme::Coffee, tr("Magic school") => IdleTheme::Magic, tr("Vintage") => IdleTheme::Vintage, tr("Dragon") => IdleTheme::Dragon, tr("Hero") => IdleTheme::Hero),
+        );
+        if cfg.idle.style == IdleStyle::Countdown {
+            l.pick(tr("Countdown from"), tr("Minutes"), picks!(cfg.idle.countdown, idle.countdown; "5" => 5, "10" => 10, "25" => 25, "45" => 45, "60" => 60));
+        }
+    }
     l.section(tr("What the small bar opens"));
     l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
     l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
@@ -1004,8 +1043,25 @@ fn home(l: &mut List) {
     l.section(tr("Timer and focus"));
     l.toggle(tr("Ring when the time is up"), "", cfg.home.ring, |c| c.home.ring ^= true);
     l.pick(tr("Quick timers"), tr("Minutes"), picks!(cfg.home.timers, home.timers; "3 · 10" => [3, 10], "5 · 15" => [5, 15], "10 · 30" => [10, 30], "20 · 60" => [20, 60]));
-    l.pick(tr("Focus"), tr("Minutes"), picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
-    l.pick(tr("Break after focus"), tr("Starts by itself"), picks!(cfg.home.break_minutes, home.break_minutes; tr("Off") => 0, "5" => 5, "10" => 10, "15" => 15));
+    l.pick(
+        tr("Work and break together"),
+        tr("Focus minutes, then break minutes"),
+        &[(25, 5), (45, 10), (60, 15), (90, 20)].map(|(work, rest)| {
+            (
+                match (work, rest) {
+                    (25, 5) => "25 + 5",
+                    (45, 10) => "45 + 10",
+                    (60, 15) => "60 + 15",
+                    _ => "90 + 20",
+                },
+                cfg.home.focus_minutes == work && cfg.home.break_minutes == rest,
+                Rc::new(move |c: &mut Config| (c.home.focus_minutes, c.home.break_minutes) = (work, rest)) as Change,
+            )
+        }),
+    );
+    l.pick(tr("Focus"), tr("Minutes of quiet work"), picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "50" => 50, "60" => 60, "90" => 90));
+    l.pick(tr("Break after focus"), tr("Starts by itself when focus ends"), picks!(cfg.home.break_minutes, home.break_minutes; tr("Off") => 0, "5" => 5, "10" => 10, "15" => 15, "20" => 20));
+    l.note(tr("While focus runs, new notifications wait quietly. When it ends, you see what came in."));
     l.section(tr("Calendar"));
     l.pick(tr("Remind before events"), tr("Minutes"), picks!(cfg.home.remind_minutes, home.remind_minutes; tr("Off") => 0, "5" => 5, "10" => 10, "15" => 15, "30" => 30, "60" => 60));
 }
@@ -1107,16 +1163,16 @@ fn alerts(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     l.section(tr("Notifications"));
-    l.toggle(tr("Do not disturb"), tr("New ones wait quietly in the home panel"), cfg.alerts.do_not_disturb, |c| c.alerts.do_not_disturb ^= true);
+    l.toggle(tr("Do not disturb"), tr("Notifications wait quietly in the home panel, nothing pops up"), cfg.alerts.do_not_disturb, |c| c.alerts.do_not_disturb ^= true);
     l.toggle(tr("Quiet while the screen is shared"), tr("Or recorded, or shown the same by a projector"), cfg.alerts.quiet_shared, |c| c.alerts.quiet_shared ^= true);
     let places = [(tr("Off"), None), (tr("Pill"), Some(Corner::Off)), ("↖", Some(Corner::TopLeft)), ("↗", Some(Corner::TopRight)), ("↙", Some(Corner::BottomLeft)), ("↘", Some(Corner::BottomRight))];
     let place = cfg.alerts.in_pill.then_some(cfg.alerts.card);
     let set = |p: Option<Corner>| Rc::new(move |c: &mut Config| (c.alerts.in_pill, c.alerts.card) = (p.is_some(), p.unwrap_or(Corner::Off))) as Change;
-    l.pick(tr("Show new notifications"), tr("In the small bar in the middle, or in a corner of the screen"), &places.map(|(name, p)| (name, p == place, set(p))));
+    l.pick(tr("Where new notifications show"), tr("In the small bar in the middle, in a corner, or not at all"), &places.map(|(name, p)| (name, p == place, set(p))));
     if cfg.bar.all_screens {
         l.pick(tr("On which screen"), "", picks!(cfg.alerts.screen, alerts.screen; tr("All screens") => TellOn::All, tr("Main screen") => TellOn::Main, tr("The one in use") => TellOn::Used));
     }
-    l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; tr("4 s") => 4, tr("6 s") => 6, tr("10 s") => 10, tr("20 s") => 20));
+    l.pick(tr("How long they stay"), tr("Seconds on screen"), picks!(cfg.alerts.seconds, alerts.seconds; tr("4 s") => 4, tr("6 s") => 6, tr("10 s") => 10, tr("20 s") => 20));
     l.toggle(tr("Over full screen"), tr("New ones and login codes also show over a video or a game"), cfg.alerts.over_full, |c| c.alerts.over_full ^= true);
     l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
     l.toggle(tr("Screenshots"), tr("They wait in the small bar for a moment. Click or drag them."), cfg.alerts.shots, |c| c.alerts.shots ^= true);
