@@ -174,4 +174,3 @@ fn seg(x: f32, y: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
 }
 
 const ORANGE: Rgb = [232, 116, 36];
-
