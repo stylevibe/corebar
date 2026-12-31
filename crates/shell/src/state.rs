@@ -152,8 +152,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 15] =
-        [Page::General, Page::Look, Page::Wallpaper, Page::Bar, Page::Islands, Page::Apps, Page::Home, Page::Quick, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 15] = [Page::General, Page::Look, Page::Wallpaper, Page::Bar, Page::Islands, Page::Apps, Page::Home, Page::Quick, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
