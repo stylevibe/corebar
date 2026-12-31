@@ -287,6 +287,34 @@ impl List<'_, '_, '_> {
             }
         }
     }
+    /// Pictures already on this PC: the current wallpaper first, then the ones set before
+    /// and the ones Windows came with. Tap one to switch back, no trip to the files.
+    fn on_this_pc(&mut self) {
+        if self.find.is_some() {
+            return;
+        }
+        let all = self.ui.st.wallpapers.clone();
+        if all.is_empty() {
+            self.note(tr("Looking for pictures on this PC..."));
+            return;
+        }
+        for row in all.chunks(3) {
+            let cells = self.a.cut_top(118.0).columns(3, 10.0);
+            if self.dry {
+                continue;
+            }
+            for (path, cell) in row.iter().zip(cells) {
+                let pic = rect(cell.x, cell.y + 4.0, cell.w, 86.0);
+                match self.ui.st.icon(&format!("wall:{path}")) {
+                    Some(b) => self.ui.p.image(&b, pic, 12.0, 1.0),
+                    None => self.ui.plate(pic, 12.0, self.ui.c.card),
+                }
+                let name = smooth_platform::util::file_stem(path);
+                self.ui.center(&name, rect(cell.x, cell.y + 92.0, cell.w, 20.0), 12.5, 600, self.ui.c.text);
+                self.ui.spot(rect(cell.x, cell.y + 4.0, cell.w, 108.0), &name, 12.0, Act::Wallpaper(path.clone()));
+            }
+        }
+    }
     fn note(&mut self, s: &str) {
         if self.find.is_some() {
             return;
@@ -700,6 +728,13 @@ fn look(l: &mut List) {
 
 /// Wallpaper, lock screen and themes in one place, on their own page.
 fn wallpaper_page(l: &mut List) {
+    l.section(tr("On this PC"));
+    l.note(tr("Your wallpaper now, the ones you used before, and the ones Windows came with. Tap one to switch back."));
+    if l.ui.st.wallpapers.len() > 1 {
+        let previous = l.ui.st.wallpapers[1].clone();
+        l.button(tr("Previous wallpaper"), tr("Go back to the one before this"), tr("Switch"), Act::Wallpaper(previous));
+    }
+    l.on_this_pc();
     l.section(tr("Themes"));
     l.note(tr("Real photographs from Unsplash. One tap sets the wallpaper and the bar colours together."));
     l.designs(2);
@@ -1090,16 +1125,17 @@ fn switcher(l: &mut List) {
 fn home(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
-    l.section(tr("Idle screen"));
-    l.toggle(tr("Idle screen"), tr("A big clock when the computer is left alone. Move the mouse to go back"), cfg.idle.on, |c| c.idle.on ^= true);
+    l.section(tr("Screensaver"));
+    l.toggle(tr("Screensaver"), tr("A big clock when the computer is left alone. Move the mouse to go back"), cfg.idle.on, |c| c.idle.on ^= true);
     if cfg.idle.on {
         l.pick(tr("Comes after"), tr("Minutes alone"), picks!(cfg.idle.minutes, idle.minutes; "1" => 1, "3" => 3, "5" => 5, "10" => 10, "15" => 15));
         l.pick(tr("What it shows"), "", picks!(cfg.idle.style, idle.style; tr("Flip clock") => IdleStyle::FlipClock, tr("Countdown") => IdleStyle::Countdown, tr("Big numbers") => IdleStyle::Stats));
         l.pick(
-            tr("Idle screen colours"),
+            tr("Screensaver colours"),
             tr("Same designs can be wallpaper and lock screen too"),
             picks!(cfg.idle.theme, idle.theme; tr("Black") => IdleTheme::Black, tr("Coffee") => IdleTheme::Coffee, tr("Magic school") => IdleTheme::Magic, tr("Vintage") => IdleTheme::Vintage, tr("Dragon") => IdleTheme::Dragon, tr("Hero") => IdleTheme::Hero),
         );
+        l.button(tr("Preview screensaver"), tr("See it now. Move the mouse to go back"), tr("Preview"), Act::Open(What::Idle));
         if cfg.idle.style == IdleStyle::Countdown {
             l.pick(tr("Countdown from"), tr("Minutes"), picks!(cfg.idle.countdown, idle.countdown; "5" => 5, "10" => 10, "25" => 25, "45" => 45, "60" => 60));
         }

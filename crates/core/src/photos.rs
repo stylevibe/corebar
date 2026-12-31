@@ -6,7 +6,7 @@ pub struct Photo {
     pub name: &'static str,
     pub id: &'static str,
 }
-pub const PHOTOS: [Photo; 12] = [
+pub const PHOTOS: [Photo; 18] = [
     Photo { name: "Mountain lake", id: "1493246507139-91e8fad9978e" },
     Photo { name: "Mountains in cloud", id: "1506905925346-21bda4d32df4" },
     Photo { name: "Starry mountains", id: "1519681393784-d120267933ba" },
@@ -19,6 +19,12 @@ pub const PHOTOS: [Photo; 12] = [
     Photo { name: "City", id: "1477959858617-67f85cf4f1df" },
     Photo { name: "Lion", id: "1546182990-dffeafbe841d" },
     Photo { name: "Desert road", id: "1500530855697-b586d89ba3ee" },
+    Photo { name: "New Year 2027", id: "1492684223066-81342ee5ff30" },
+    Photo { name: "Magic castle", id: "1518709268805-4e9042af9f23" },
+    Photo { name: "Vintage town", id: "1467269204594-9661b134dd2b" },
+    Photo { name: "Dark storm", id: "1478760329108-5c3ed9d495a0" },
+    Photo { name: "Galaxy", id: "1502134249126-9f3755a50d78" },
+    Photo { name: "Cafe coffee", id: "1445116572660-236099ec97a0" },
 ];
 impl Photo {
     pub fn preview(&self) -> String {
