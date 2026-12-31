@@ -848,9 +848,7 @@ impl App {
                     ms + 2
                 },
             );
-        } else if (card || self.progress()) && playing {
-            self.after(Tick::Second, 1000);
-        } else if self.panel() == Some(&What::Idle) && self.st.cfg.idle.style == smooth_core::config::IdleStyle::Countdown {
+        } else if ((card || self.progress()) && playing) || (self.panel() == Some(&What::Idle) && self.st.cfg.idle.style == smooth_core::config::IdleStyle::Countdown) {
             self.after(Tick::Second, 1000);
         }
         let light = self.tells_brightness();

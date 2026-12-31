@@ -69,6 +69,7 @@ impl Canvas {
     }
     /// Paint where `dist` says how far outside the shape a point is, in pixels: inside is negative.
     /// The edge fades over one pixel, so shapes do not look jagged.
+    #[allow(clippy::too_many_arguments)]
     fn paint(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, c: Rgb, alpha: f32, dist: impl Fn(f32, f32) -> f32) {
         for y in (y0.floor() as i32).max(0)..=(y1.ceil() as i32).min(H as i32 - 1) {
             for x in (x0.floor() as i32).max(0)..=(x1.ceil() as i32).min(W as i32 - 1) {
@@ -92,12 +93,14 @@ impl Canvas {
             (k - 1.0) * rx.min(ry)
         });
     }
+    #[allow(clippy::too_many_arguments)]
     fn rrect(&mut self, cx: f32, cy: f32, hw: f32, hh: f32, rad: f32, c: Rgb, a: f32) {
         self.paint(cx - hw, cy - hh, cx + hw, cy + hh, c, a, |x, y| {
             let (qx, qy) = ((x - cx).abs() - (hw - rad), (y - cy).abs() - (hh - rad));
             qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - rad
         });
     }
+    #[allow(clippy::too_many_arguments)]
     fn line(&mut self, ax: f32, ay: f32, bx: f32, by: f32, t: f32, c: Rgb, a: f32) {
         let pad = t / 2.0 + 1.0;
         self.paint(ax.min(bx) - pad, ay.min(by) - pad, ax.max(bx) + pad, ay.max(by) + pad, c, a, |x, y| seg(x, y, ax, ay, bx, by) - t / 2.0);
