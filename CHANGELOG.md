@@ -3,6 +3,10 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.1
+
+- Wallpaper, lock screen and themes now have their own page in Settings, "Wallpaper and lock screen", instead of living inside Appearance.
+
 ## 0.8.0
 
 - Real photographs from Unsplash for wallpaper, lock screen and themes. Tap a picture, it downloads and sets itself

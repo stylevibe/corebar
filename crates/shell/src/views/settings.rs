@@ -25,6 +25,7 @@ fn page(p: Page) -> (char, &'static str) {
     match p {
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
+        Page::Wallpaper => (g::CAMERA, tr("Wallpaper and lock screen")),
         Page::Bar => (g::BAR, tr("Bar")),
         Page::Islands => (g::ISLANDS, tr("Islands")),
         Page::Apps => (g::APPS, tr("Apps and windows")),
@@ -395,9 +396,8 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "look.marquee",
             "look.saving",
             "look.album_colour",
-            "design.custom_colour",
-            "design.custom_pattern",
         ],
+        Page::Wallpaper => &["design.custom_colour", "design.custom_pattern"],
         Page::Bar => &[
             "bar.edge",
             "bar.all_screens",
@@ -550,6 +550,7 @@ fn page_rows(l: &mut List, p: Page) {
     match p {
         Page::General => general(l),
         Page::Look => look(l),
+        Page::Wallpaper => wallpaper_page(l),
         Page::Bar => bar(l),
         Page::Islands => islands(l),
         Page::Apps => apps(l),
@@ -684,6 +685,21 @@ fn look(l: &mut List) {
     let font = Some(cfg.look.font.as_str()).filter(|f| !f.is_empty()).unwrap_or(tr("Like Windows"));
     let wide = l.ui.p.measure(font, 13.0, 600).max(100.0);
     l.select(tr("Typeface"), "", font, wide, Menu::Fonts);
+    l.section(tr("Motion"));
+    l.pick(tr("Animations"), "", picks!(cfg.look.animations, look.animations; tr("Like Windows") => Animations::Windows, tr("On") => Animations::On, tr("Off") => Animations::Off));
+    if !st.moves() {
+        if cfg.look.animations == Animations::Windows {
+            l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
+        }
+        return;
+    }
+    l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
+    l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
+    l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
+}
+
+/// Wallpaper, lock screen and themes in one place, on their own page.
+fn wallpaper_page(l: &mut List) {
     l.section(tr("Themes"));
     l.note(tr("Real photographs from Unsplash. One tap sets the wallpaper and the bar colours together."));
     l.designs(2);
@@ -698,17 +714,6 @@ fn look(l: &mut List) {
     l.button(tr("Select lock screen picture from your files"), tr("A picture from this PC"), tr("Choose"), Act::ChoosePicture(true));
     l.designs(1);
     l.button(tr("Windows lock screen settings"), "", tr("Open"), Act::Url("ms-settings:lockscreen".into()));
-    l.section(tr("Motion"));
-    l.pick(tr("Animations"), "", picks!(cfg.look.animations, look.animations; tr("Like Windows") => Animations::Windows, tr("On") => Animations::On, tr("Off") => Animations::Off));
-    if !st.moves() {
-        if cfg.look.animations == Animations::Windows {
-            l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
-        }
-        return;
-    }
-    l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
-    l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
-    l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
 }
 
 /// The choice of the screen that the rest of the page is about, if it is one alone. What is looked for is found among the
