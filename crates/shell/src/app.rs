@@ -1970,6 +1970,10 @@ impl App {
                 }
             }),
             Msg::ChosenTool(t, path) => self.set(move |c| *c.tools.slot(t) = path.clone()),
+            Msg::ChosenPicture(lock, path) => {
+                let monitor = self.screens.first().map_or(0, |s| s.m.id);
+                self.use_picture(&path, lock as u8, monitor, None);
+            }
             Msg::Kept(Ok(())) => self.say(tr("The settings are saved"), ""),
             Msg::Kept(Err(e)) => self.say(tr("That did not work"), &e),
             Msg::Loaded(None) => self.say(tr("That did not work"), tr("This file does not hold settings of CORE Bar")),

@@ -8,6 +8,7 @@ use windows::Win32::System::Com::*;
 use windows::Win32::System::Registry::*;
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
 use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SPI_SETDESKWALLPAPER};
 
 fn desktop() -> Result<IDesktopWallpaper> {
     unsafe { CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL) }
@@ -110,13 +111,38 @@ pub fn watch(post: Post<()>) {
     });
 }
 
-/// Change the picture of the screen at that point only.
+/// Change the picture of the screen at that point. Windows 10 sometimes takes the call and keeps
+/// the old picture, above all when the file has the same name as before, so this tries the screen,
+/// then every screen, then the old way every program used, and checks what Windows says after.
 pub fn set(path: &str, x: i32, y: i32) -> bool {
-    let change = |d: IDesktopWallpaper| match monitor(&d, x, y) {
-        Some(m) => unsafe { d.SetWallpaper(&m, &HSTRING::from(path)) },
-        None => unsafe { d.SetWallpaper(PCWSTR::null(), &HSTRING::from(path)) },
+    if !std::path::Path::new(path).is_file() {
+        return false;
+    }
+    let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let shows = |d: &IDesktopWallpaper| {
+        let one = monitor(d, x, y).and_then(|m| unsafe { d.GetWallpaper(&m) }.ok()).map(take).unwrap_or_default();
+        let all = unsafe { d.GetWallpaper(PCWSTR::null()) }.map(take).unwrap_or_default();
+        one.ends_with(&name) || all.ends_with(&name)
     };
-    desktop().and_then(change).is_ok()
+    if let Ok(d) = desktop() {
+        unsafe {
+            let _ = d.SetPosition(DWPOS_FILL);
+            if let Some(m) = monitor(&d, x, y) {
+                let _ = d.SetWallpaper(&m, &HSTRING::from(path));
+            }
+            if shows(&d) {
+                return true;
+            }
+            let _ = d.SetWallpaper(PCWSTR::null(), &HSTRING::from(path));
+            if shows(&d) {
+                return true;
+            }
+        }
+    }
+    // The old way: one picture for every screen, written down and told to everyone at once.
+    let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
+    let done = unsafe { SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, Some(wide.as_ptr() as *mut _), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) };
+    done.is_ok() && desktop().is_ok_and(|d| shows(&d))
 }
 
 /// Pictures to choose from: next to the current one, in Pictures\Wallpapers, and the ones that come with Windows.

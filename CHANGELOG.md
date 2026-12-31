@@ -3,6 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.9
+
+- Wallpaper, lock screen and themes are separate parts of Appearance, with little pictures to choose from
+- Create your own design with a colour and a pattern, or select a wallpaper or lock screen picture from your files.
+- New designs: Mountains, Ocean, Forest, Sunset and City night.
+- A theme sets the wallpaper and the bar colours together. A new wallpaper changes the bar colour to match by itself.
+- Wallpaper now changes on Windows 10 too, and the bar stays in place on small screens.
+
 ## 0.7.8
 
 - The small bar can sit at the top middle, like a phone island. Music, charging and Bluetooth show there.

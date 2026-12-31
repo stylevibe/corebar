@@ -7,7 +7,7 @@ use crate::surface::{Poke, STEP};
 use crate::views::topic;
 use crate::win;
 use smooth_core::agents::Maker;
-use smooth_core::config::{Island, Several, Tool, Tools};
+use smooth_core::config::{IdleTheme, Island, Several, Theme, Tool, Tools};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::layout::Seat;
@@ -650,12 +650,13 @@ impl App {
                     wallpaper::set(&p, x, y);
                 })
             }
-            Act::Design(which, lock) => {
+            Act::Design(which, mode) => {
                 // The two black designs are picture files; the themes are drawn in code (see designs.rs).
                 let made: Vec<u8>;
                 let (name, bytes): (&str, &[u8]) = match which {
                     0 => ("corebar-black-rings.png", include_bytes!("../../../assets/corebar-black-rings.png")),
-                    2..=6 => match crate::designs::theme(which) {
+                    1 => ("corebar-black-clock.png", include_bytes!("../../../assets/corebar-black-clock.png")),
+                    _ => match crate::designs::theme(which) {
                         Some((name, png)) => {
                             made = png;
                             (name, &made)
@@ -665,28 +666,19 @@ impl App {
                             return;
                         }
                     },
-                    _ => ("corebar-black-clock.png", include_bytes!("../../../assets/corebar-black-clock.png")),
                 };
-                let dir = util::data_dir().join("designs");
-                let path = dir.join(name);
-                let _ = std::fs::create_dir_all(&dir);
-                if std::fs::write(&path, bytes).is_err() {
-                    self.say(tr("Wallpaper and lock screen"), tr("That did not work"));
-                } else if lock {
-                    let p = path.to_string_lossy().into_owned();
-                    util::thread("set lock screen", move || {
-                        if !wallpaper::lock_screen(&p) {
-                            util::open("ms-settings:lockscreen");
-                        }
-                    });
-                    self.say(tr("Lock screen"), tr("If Windows does not take it, its lock screen settings open instead."));
-                } else {
-                    let (x, y) = self.screen(at.monitor).map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
-                    let p = path.to_string_lossy().into_owned();
-                    util::thread("set wallpaper", move || {
-                        wallpaper::set(&p, x, y);
-                    });
+                self.use_design(name, bytes, mode, at.monitor, Some(which));
+            }
+            Act::CustomDesign(mode) => {
+                let (colour, pattern) = (self.st.cfg.design.custom_colour.clone(), self.st.cfg.design.custom_pattern);
+                match crate::designs::custom(&colour, pattern) {
+                    Some(png) => self.use_design("corebar-my-design.png", &png, mode, at.monitor, None),
+                    None => self.say(tr("Wallpaper and lock screen"), tr("That did not work")),
                 }
+            }
+            Act::ChoosePicture(lock) => {
+                self.close(false);
+                jobs::choose_picture(&self.link, lock);
             }
             Act::ScreenDay(d) => {
                 self.st.screen_day = d.clamp(-59, 0);
@@ -937,6 +929,61 @@ impl App {
         });
     }
     /// Files were dropped on an app: it opens them.
+    /// Put a design where it was asked to go: 0 wallpaper, 1 lock screen, 2 the whole theme.
+    /// The file gets a new name every time, because Windows 10 keeps the old picture when the
+    /// name stays the same.
+    pub fn use_design(&mut self, name: &str, bytes: &[u8], mode: u8, monitor: isize, which: Option<u8>) {
+        let dir = util::data_dir().join("designs");
+        let _ = std::fs::create_dir_all(&dir);
+        let stem = name.trim_end_matches(".png");
+        let path = dir.join(format!("{stem}-{}.png", util::now()));
+        if std::fs::write(&path, bytes).is_err() {
+            self.say(tr("Wallpaper and lock screen"), tr("That did not work"));
+            return;
+        }
+        self.use_picture(&path.to_string_lossy(), mode, monitor, which);
+    }
+    /// A picture file, ours or the user's own, as wallpaper, lock screen or whole theme.
+    pub fn use_picture(&mut self, path: &str, mode: u8, monitor: isize, which: Option<u8>) {
+        if mode == 1 {
+            let p = path.to_string();
+            util::thread("set lock screen", move || {
+                if !wallpaper::lock_screen(&p) {
+                    util::open("ms-settings:lockscreen");
+                }
+            });
+            self.say(tr("Lock screen"), tr("If Windows does not take it, its lock screen settings open instead."));
+            return;
+        }
+        let (x, y) = self.screen(monitor).map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
+        if wallpaper::set(path, x, y) {
+            if mode == 2 {
+                // The whole theme: the bar takes the design's colour, and the idle screen matches.
+                let accent = which.map_or_else(|| self.st.cfg.design.custom_colour.clone(), |w| crate::designs::accent(w).into());
+                let idle = match which {
+                    Some(2) => IdleTheme::Coffee,
+                    Some(3) => IdleTheme::Magic,
+                    Some(4) => IdleTheme::Vintage,
+                    Some(5) => IdleTheme::Dragon,
+                    Some(6) => IdleTheme::Hero,
+                    _ => IdleTheme::Black,
+                };
+                self.set(move |c| {
+                    c.look.accent = accent;
+                    c.look.theme = Theme::Dark;
+                    c.idle.theme = idle;
+                });
+                self.say(tr("Theme"), tr("Wallpaper and bar colours are set. The bar matches the picture now."));
+            } else {
+                // The bar colour follows the new wallpaper by itself.
+                self.set(|c| c.look.accent.clear());
+                self.say(tr("Wallpaper"), tr("Wallpaper is set. The bar colour matches the picture now."));
+            }
+            self.wallpaper();
+        } else {
+            self.say(tr("Wallpaper"), tr("That did not work. Windows did not take the picture."));
+        }
+    }
     pub fn open_files(&mut self, id: String, files: Vec<String>) {
         self.expect();
         self.close(false);

@@ -29,6 +29,21 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
         let big = crate::jobs::BIG;
         return ours(p, big).or_else(|| image::load(p, big).ok()).or_else(|| apps::preview(p, 256));
     }
+    if let Some(p) = key.strip_prefix("design:") {
+        // A preview box in settings: "design:3", or the user's own "design:custom:#211611:rings".
+        if let Some(rest) = p.strip_prefix("custom:") {
+            let mut parts = rest.rsplitn(2, ':');
+            let (pattern, colour) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+            let pattern = match pattern {
+                "dots" => smooth_core::config::CustomPattern::Dots,
+                "waves" => smooth_core::config::CustomPattern::Waves,
+                "plain" => smooth_core::config::CustomPattern::Plain,
+                _ => smooth_core::config::CustomPattern::Rings,
+            };
+            return Some(crate::designs::custom_preview(colour, pattern));
+        }
+        return p.parse::<u8>().ok().and_then(crate::designs::preview);
+    }
     if let Some(p) = key.strip_prefix("wall:") {
         return image::load(p, 280).ok();
     }

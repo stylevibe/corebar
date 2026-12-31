@@ -133,6 +133,8 @@ pub enum Msg {
     /// What is in the recycle bin now.
     Recycled(String),
     ChosenTool(Tool, String),
+    /// A picture from the user's own files: lock screen instead of wallpaper, and where it is.
+    ChosenPicture(bool, String),
     /// The settings are in the file the user chose, or what went wrong.
     Kept(Result<(), String>),
     /// Settings from such a file; `None` if there are none in it.
@@ -829,6 +831,16 @@ pub fn choose_tool(link: &Link, t: Tool) {
     thread("tool", move || {
         if let Some(p) = crate::pick::program() {
             link.send(Msg::ChosenTool(t, p));
+        }
+    });
+}
+
+/// Let the user choose a picture of their own, for the wallpaper or the lock screen.
+pub fn choose_picture(link: &Link, lock: bool) {
+    let link = link.clone();
+    thread("picture", move || {
+        if let Some(p) = crate::pick::picture() {
+            link.send(Msg::ChosenPicture(lock, p));
         }
     });
 }
