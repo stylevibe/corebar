@@ -281,6 +281,8 @@ pub struct Ui<'a, 'p> {
 pub struct Ctx {
     /// How many app buttons fit in the bar.
     pub apps: usize,
+    /// How wide one app button is; smaller when all apps stay in one line.
+    pub slot: f32,
     pub monitor: isize,
     pub w: f32,
     pub h: f32,
@@ -680,7 +682,7 @@ pub mod tests {
         State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None })
     }
     pub fn screen(h: f32) -> Ctx {
-        Ctx { apps: 0, monitor: 0, w: 1920.0, h }
+        Ctx { apps: 0, slot: 42.0, monitor: 0, w: 1920.0, h }
     }
 
     #[test]

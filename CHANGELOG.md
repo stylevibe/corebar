@@ -3,6 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.1
+
+- Wallpaper, lock screen and themes now have their own page in Settings, "Wallpaper and lock screen", instead of living inside Appearance
+- Wallpapers on this PC show there too: the one now, the ones used before and the ones Windows came with. Tap one to switch back, or use Previous wallpaper.
+- The idle clock is now called Screensaver, with a Preview button.
+- Apps stay in one line by default, icons shrink when there are many. Settings can put extra apps behind three dots instead.
+- New photographs: New Year 2027, Magic castle, Vintage town, Dark storm, Galaxy and Cafe coffee.
+
 ## 0.8.0
 
 - Real photographs from Unsplash for wallpaper, lock screen and themes. Tap a picture, it downloads and sets itself

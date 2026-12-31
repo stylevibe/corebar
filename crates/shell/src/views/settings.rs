@@ -25,6 +25,7 @@ fn page(p: Page) -> (char, &'static str) {
     match p {
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
+        Page::Wallpaper => (g::CAMERA, tr("Wallpaper and lock screen")),
         Page::Bar => (g::BAR, tr("Bar")),
         Page::Islands => (g::ISLANDS, tr("Islands")),
         Page::Apps => (g::APPS, tr("Apps and windows")),
@@ -286,6 +287,34 @@ impl List<'_, '_, '_> {
             }
         }
     }
+    /// Pictures already on this PC: the current wallpaper first, then the ones set before
+    /// and the ones Windows came with. Tap one to switch back, no trip to the files.
+    fn on_this_pc(&mut self) {
+        if self.find.is_some() {
+            return;
+        }
+        let all = self.ui.st.wallpapers.clone();
+        if all.is_empty() {
+            self.note(tr("Looking for pictures on this PC..."));
+            return;
+        }
+        for row in all.chunks(3) {
+            let cells = self.a.cut_top(118.0).columns(3, 10.0);
+            if self.dry {
+                continue;
+            }
+            for (path, cell) in row.iter().zip(cells) {
+                let pic = rect(cell.x, cell.y + 4.0, cell.w, 86.0);
+                match self.ui.st.icon(&format!("wall:{path}")) {
+                    Some(b) => self.ui.p.image(&b, pic, 12.0, 1.0),
+                    None => self.ui.plate(pic, 12.0, self.ui.c.card),
+                }
+                let name = smooth_platform::util::file_stem(path);
+                self.ui.center(&name, rect(cell.x, cell.y + 92.0, cell.w, 20.0), 12.5, 600, self.ui.c.text);
+                self.ui.spot(rect(cell.x, cell.y + 4.0, cell.w, 108.0), &name, 12.0, Act::Wallpaper(path.clone()));
+            }
+        }
+    }
     fn note(&mut self, s: &str) {
         if self.find.is_some() {
             return;
@@ -395,9 +424,8 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "look.marquee",
             "look.saving",
             "look.album_colour",
-            "design.custom_colour",
-            "design.custom_pattern",
         ],
+        Page::Wallpaper => &["design.custom_colour", "design.custom_pattern"],
         Page::Bar => &[
             "bar.edge",
             "bar.all_screens",
@@ -456,6 +484,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.recycle_bin",
             "bar.middle_click_closes",
             "bar.several",
+            "bar.apps_fit",
             "bar.wheel",
             "bar.marks",
             "bar.recent",
@@ -550,6 +579,7 @@ fn page_rows(l: &mut List, p: Page) {
     match p {
         Page::General => general(l),
         Page::Look => look(l),
+        Page::Wallpaper => wallpaper_page(l),
         Page::Bar => bar(l),
         Page::Islands => islands(l),
         Page::Apps => apps(l),
@@ -684,6 +714,28 @@ fn look(l: &mut List) {
     let font = Some(cfg.look.font.as_str()).filter(|f| !f.is_empty()).unwrap_or(tr("Like Windows"));
     let wide = l.ui.p.measure(font, 13.0, 600).max(100.0);
     l.select(tr("Typeface"), "", font, wide, Menu::Fonts);
+    l.section(tr("Motion"));
+    l.pick(tr("Animations"), "", picks!(cfg.look.animations, look.animations; tr("Like Windows") => Animations::Windows, tr("On") => Animations::On, tr("Off") => Animations::Off));
+    if !st.moves() {
+        if cfg.look.animations == Animations::Windows {
+            l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
+        }
+        return;
+    }
+    l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
+    l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
+    l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
+}
+
+/// Wallpaper, lock screen and themes in one place, on their own page.
+fn wallpaper_page(l: &mut List) {
+    l.section(tr("On this PC"));
+    l.note(tr("Your wallpaper now, the ones you used before, and the ones Windows came with. Tap one to switch back."));
+    if l.ui.st.wallpapers.len() > 1 {
+        let previous = l.ui.st.wallpapers[1].clone();
+        l.button(tr("Previous wallpaper"), tr("Go back to the one before this"), tr("Switch"), Act::Wallpaper(previous));
+    }
+    l.on_this_pc();
     l.section(tr("Themes"));
     l.note(tr("Real photographs from Unsplash. One tap sets the wallpaper and the bar colours together."));
     l.designs(2);
@@ -698,17 +750,6 @@ fn look(l: &mut List) {
     l.button(tr("Select lock screen picture from your files"), tr("A picture from this PC"), tr("Choose"), Act::ChoosePicture(true));
     l.designs(1);
     l.button(tr("Windows lock screen settings"), "", tr("Open"), Act::Url("ms-settings:lockscreen".into()));
-    l.section(tr("Motion"));
-    l.pick(tr("Animations"), "", picks!(cfg.look.animations, look.animations; tr("Like Windows") => Animations::Windows, tr("On") => Animations::On, tr("Off") => Animations::Off));
-    if !st.moves() {
-        if cfg.look.animations == Animations::Windows {
-            l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
-        }
-        return;
-    }
-    l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
-    l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
-    l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
 }
 
 /// The choice of the screen that the rest of the page is about, if it is one alone. What is looked for is found among the
@@ -1014,6 +1055,11 @@ fn apps(l: &mut List) {
     let cfg = &st.cfg;
     l.section(tr("On the bar"));
     l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
+    l.pick(
+        tr("Apps on the bar"),
+        tr("All in one line, or extra apps behind three dots"),
+        picks!(cfg.bar.apps_fit, bar.apps_fit; tr("Apps in one line") => AppsFit::Inline, tr("Extra apps in three dots") => AppsFit::Dots),
+    );
     l.pick(tr("Several windows of an app"), "", picks!(cfg.bar.several, bar.several; tr("Next one") => Several::Next, tr("Show all") => Several::Show, tr("An icon each") => Several::Apart));
     if cfg.bar.several == Several::Apart && !cfg.bar.edge.upright() {
         l.toggle(tr("Titles next to the icons"), tr("While there is room for them"), cfg.bar.titles, |c| c.bar.titles ^= true);
@@ -1085,16 +1131,17 @@ fn switcher(l: &mut List) {
 fn home(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
-    l.section(tr("Idle screen"));
-    l.toggle(tr("Idle screen"), tr("A big clock when the computer is left alone. Move the mouse to go back"), cfg.idle.on, |c| c.idle.on ^= true);
+    l.section(tr("Screensaver"));
+    l.toggle(tr("Screensaver"), tr("A big clock when the computer is left alone. Move the mouse to go back"), cfg.idle.on, |c| c.idle.on ^= true);
     if cfg.idle.on {
         l.pick(tr("Comes after"), tr("Minutes alone"), picks!(cfg.idle.minutes, idle.minutes; "1" => 1, "3" => 3, "5" => 5, "10" => 10, "15" => 15));
         l.pick(tr("What it shows"), "", picks!(cfg.idle.style, idle.style; tr("Flip clock") => IdleStyle::FlipClock, tr("Countdown") => IdleStyle::Countdown, tr("Big numbers") => IdleStyle::Stats));
         l.pick(
-            tr("Idle screen colours"),
+            tr("Screensaver colours"),
             tr("Same designs can be wallpaper and lock screen too"),
             picks!(cfg.idle.theme, idle.theme; tr("Black") => IdleTheme::Black, tr("Coffee") => IdleTheme::Coffee, tr("Magic school") => IdleTheme::Magic, tr("Vintage") => IdleTheme::Vintage, tr("Dragon") => IdleTheme::Dragon, tr("Hero") => IdleTheme::Hero),
         );
+        l.button(tr("Preview screensaver"), tr("See it now. Move the mouse to go back"), tr("Preview"), Act::Open(What::Idle));
         if cfg.idle.style == IdleStyle::Countdown {
             l.pick(tr("Countdown from"), tr("Minutes"), picks!(cfg.idle.countdown, idle.countdown; "5" => 5, "10" => 10, "25" => 25, "45" => 45, "60" => 60));
         }

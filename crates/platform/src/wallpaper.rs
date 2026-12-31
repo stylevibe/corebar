@@ -145,34 +145,57 @@ pub fn set(path: &str, x: i32, y: i32) -> bool {
     done.is_ok() && desktop().is_ok_and(|d| shows(&d))
 }
 
-/// Pictures to choose from: next to the current one, in Pictures\Wallpapers, and the ones that come with Windows.
+/// Pictures to choose from: the one on the desktop now first, then the ones CORE Bar set
+/// before (newest first, so the last wallpaper is one tap away), then Pictures, then the
+/// ones that come with Windows.
 pub fn choices(max: usize) -> Vec<String> {
-    let mut dirs = vec![];
+    let mut out: Vec<String> = vec![];
+    let push = |out: &mut Vec<String>, p: std::path::PathBuf| {
+        let p = p.to_string_lossy().into_owned();
+        if !out.iter().any(|x| x.eq_ignore_ascii_case(&p)) {
+            out.push(p);
+        }
+    };
     if let Picture::File(f) = current(0, 0) {
-        dirs.extend(std::path::Path::new(&f).parent().filter(|p| !p.ends_with("Themes")).map(|p| p.to_path_buf()));
+        push(&mut out, f.into());
     }
+    let picture = |p: &std::path::Path| p.extension().is_some_and(|e| ["jpg", "jpeg", "png", "bmp", "webp", "jxl"].contains(&e.to_string_lossy().to_lowercase().as_str()));
+    // What CORE Bar set before, newest first: switching back needs no trip to the files.
+    let mut mine: Vec<_> = std::fs::read_dir(crate::util::data_dir().join("designs")).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| picture(p)).collect();
+    mine.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).and_then(|m| m.modified()).ok()));
+    for p in mine {
+        push(&mut out, p);
+    }
+    let mut dirs = vec![];
     if let Some(h) = std::env::var_os("USERPROFILE") {
-        dirs.push(std::path::Path::new(&h).join(r"Pictures\Wallpapers"));
+        let h = std::path::Path::new(&h);
+        dirs.push(h.join(r"Pictures\Wallpapers"));
+        dirs.push(h.join("Pictures"));
+    }
+    if let Some(a) = std::env::var_os("APPDATA") {
+        dirs.push(std::path::Path::new(&a).join(r"Microsoft\Windows\Themes"));
     }
     if let Some(w) = std::env::var_os("WINDIR") {
-        let web = std::path::Path::new(&w).join(r"Web\Wallpaper");
-        dirs.extend(std::fs::read_dir(web).into_iter().flatten().flatten().map(|d| d.path()));
+        dirs.push(std::path::Path::new(&w).join(r"Web\Wallpaper"));
+        dirs.push(std::path::Path::new(&w).join(r"Web\Screen"));
     }
-    let mut out: Vec<String> = vec![];
     for d in dirs {
-        let mut v: Vec<_> = std::fs::read_dir(d)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|f| f.path())
-            .filter(|p| p.extension().is_some_and(|e| ["jpg", "jpeg", "png", "bmp", "webp", "jxl"].contains(&e.to_string_lossy().to_lowercase().as_str())))
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect();
-        v.sort();
-        for p in v {
-            if !out.contains(&p) {
-                out.push(p);
+        // One level down too: Windows keeps its pictures in named folders.
+        let mut found = vec![];
+        let mut walk = vec![(d, 0)];
+        while let Some((d, depth)) = walk.pop() {
+            for f in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+                let p = f.path();
+                if p.is_dir() && depth < 2 {
+                    walk.push((p, depth + 1));
+                } else if picture(&p) {
+                    found.push(p);
+                }
             }
+        }
+        found.sort();
+        for p in found {
+            push(&mut out, p);
         }
     }
     out.truncate(max);
