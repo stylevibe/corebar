@@ -5,7 +5,7 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.7.8
 
-- The small bar can sit at the top middle, like a phone island. Music, charging and Bluetooth show there..
+- The small bar can sit at the top middle, like a phone island. Music, charging and Bluetooth show there.
 - Idle screen after 5 minutes alone: big flip clock with calendar, or a countdown, or big numbers.
 - Idle screen colours and matching wallpaper and lock screen designs: Black, Coffee, Magic school, Vintage, Dragon and Hero.
 - Alt+Tab looks: Flip 3D, Cover Flow, Fan, Carousel, Stack and Zoom grid.

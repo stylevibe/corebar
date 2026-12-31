@@ -1036,11 +1036,22 @@ fn home(l: &mut List) {
     l.section(tr("Timer and focus"));
     l.toggle(tr("Ring when the time is up"), "", cfg.home.ring, |c| c.home.ring ^= true);
     l.pick(tr("Quick timers"), tr("Minutes"), picks!(cfg.home.timers, home.timers; "3 · 10" => [3, 10], "5 · 15" => [5, 15], "10 · 30" => [10, 30], "20 · 60" => [20, 60]));
-    l.pick(tr("Work and break together"), tr("Focus minutes, then break minutes"), &[(25, 5), (45, 10), (60, 15), (90, 20)].map(|(work, rest)| (
-        match (work, rest) { (25, 5) => "25 + 5", (45, 10) => "45 + 10", (60, 15) => "60 + 15", _ => "90 + 20" },
-        cfg.home.focus_minutes == work && cfg.home.break_minutes == rest,
-        Rc::new(move |c: &mut Config| (c.home.focus_minutes, c.home.break_minutes) = (work, rest)) as Change,
-    )));
+    l.pick(
+        tr("Work and break together"),
+        tr("Focus minutes, then break minutes"),
+        &[(25, 5), (45, 10), (60, 15), (90, 20)].map(|(work, rest)| {
+            (
+                match (work, rest) {
+                    (25, 5) => "25 + 5",
+                    (45, 10) => "45 + 10",
+                    (60, 15) => "60 + 15",
+                    _ => "90 + 20",
+                },
+                cfg.home.focus_minutes == work && cfg.home.break_minutes == rest,
+                Rc::new(move |c: &mut Config| (c.home.focus_minutes, c.home.break_minutes) = (work, rest)) as Change,
+            )
+        }),
+    );
     l.pick(tr("Focus"), tr("Minutes of quiet work"), picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "50" => 50, "60" => 60, "90" => 90));
     l.pick(tr("Break after focus"), tr("Starts by itself when focus ends"), picks!(cfg.home.break_minutes, home.break_minutes; tr("Off") => 0, "5" => 5, "10" => 10, "15" => 15, "20" => 20));
     l.note(tr("While focus runs, new notifications wait quietly. When it ends, you see what came in."));

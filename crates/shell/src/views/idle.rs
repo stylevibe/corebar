@@ -81,11 +81,8 @@ pub fn draw(ui: &mut Ui) {
         IdleStyle::Stats => {
             let s = &st.stats;
             let mem = if s.mem_total > 0 { s.mem_used as f64 / s.mem_total as f64 * 100.0 } else { 0.0 };
-            let lines = [
-                (tr("Processor"), format!("{:.0}%", s.cpu * 100.0)),
-                (tr("Memory"), format!("{mem:.0}%")),
-                (tr("Battery"), st.battery.map_or_else(|| "-".into(), |b| format!("{}%", b.percent))),
-            ];
+            let lines =
+                [(tr("Processor"), format!("{:.0}%", s.cpu * 100.0)), (tr("Memory"), format!("{mem:.0}%")), (tr("Battery"), st.battery.map_or_else(|| "-".into(), |b| format!("{}%", b.percent)))];
             for (i, (name, value)) in lines.iter().enumerate() {
                 let w = (a.w * 0.24).min(340.0);
                 let x = a.cx() + (i as f32 - 1.0) * (w + 24.0) - w / 2.0;

@@ -914,7 +914,12 @@ impl App {
                 self.partials();
                 // The idle screen, after the computer is left alone. Not over a game or a playing video.
                 let idle = &self.st.cfg.idle;
-                if idle.on && idle.minutes > 0 && self.visible && !self.game && self.panel().is_none() && !self.st.track.as_ref().is_some_and(|t| t.playing)
+                if idle.on
+                    && idle.minutes > 0
+                    && self.visible
+                    && !self.game
+                    && self.panel().is_none()
+                    && !self.st.track.as_ref().is_some_and(|t| t.playing)
                     && util::idle_seconds() >= idle.minutes * 60
                 {
                     self.st.idle_at = Some(Instant::now());

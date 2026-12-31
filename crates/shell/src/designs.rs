@@ -117,7 +117,11 @@ impl Canvas {
                     inside = !inside;
                 }
             }
-            if inside { -near } else { near }
+            if inside {
+                -near
+            } else {
+                near
+            }
         });
     }
     /// Little scattered dots over the whole picture, like stars or embers.
@@ -195,7 +199,7 @@ fn magic(c: &mut Canvas) {
         outer.max(-bite)
     });
     c.ellipse(960.0, 1210.0, 1250.0, 330.0, [8, 10, 28], 1.0); // The hill.
-    // A castle of towers on the hill, windows lit.
+                                                               // A castle of towers on the hill, windows lit.
     let stone: Rgb = [26, 32, 66];
     for (cx, top, hw) in [(640.0, 470.0, 62.0), (800.0, 360.0, 78.0), (960.0, 440.0, 66.0)] {
         c.rrect(cx, (top + 900.0) / 2.0, hw, (900.0 - top) / 2.0, 4.0, stone, 1.0);
@@ -208,7 +212,7 @@ fn magic(c: &mut Canvas) {
         }
     }
     c.rrect(800.0, 830.0, 34.0, 62.0, 16.0, [10, 12, 32], 1.0); // The door.
-    // A wand with a spark at its tip.
+                                                                // A wand with a spark at its tip.
     c.line(400.0, 890.0, 660.0, 630.0, 15.0, [120, 82, 44], 1.0);
     for (dx, dy) in [(0.0, -62.0), (0.0, 62.0), (-62.0, 0.0), (62.0, 0.0), (-44.0, -44.0), (44.0, 44.0), (44.0, -44.0), (-44.0, 44.0)] {
         c.line(672.0, 618.0, 672.0 + dx, 618.0 + dy, 7.0, GOLD, 0.95);
