@@ -102,8 +102,14 @@ pub fn rows<K: Copy>(parts: [&[Item<K>]; 3], width: f32, gap: f32, margin: f32) 
     let (from, to) = (margin + left, (width - margin + gap - right).floor());
     let starts = if from + middle <= to {
         [margin, centred(middle).min(to - middle).max(from), to]
+    } else if left + middle + right <= width - margin * 2.0 + gap {
+        let x = centred(left + middle + right).max(margin);
+        [x, x + left, x + left + middle]
     } else {
-        let x = centred(left + middle + right);
+        // Too much for a small screen: the end of the bar stays where it is, with the clock and the
+        // sound and brightness icons on it, and the rest steps aside to the left. Nothing slides
+        // off the right edge or vanishes while it is pointed at.
+        let x = width - margin + gap - (left + middle + right);
         [x, x + left, x + left + middle]
     };
     let mut out = Vec::with_capacity(parts.iter().map(|p| p.len()).sum());
@@ -343,12 +349,16 @@ mod tests {
     #[test]
     fn the_middle_row_is_centred_whatever_is_in_it() {
         for items in [vec![it('p', 230.0)], vec![it('s', 232.0), it('p', 230.0), it('a', 346.0), it('i', 96.0)], vec![it('p', 200.0), it('a', 300.0)]] {
-            // Too narrow a screen loses the same on both sides.
             for w in [1920.0, 400.0] {
                 let p = row(&items, w);
                 let last = p.last().unwrap();
                 assert!(even(&p) && p.len() == items.len(), "{p:?}");
-                assert!((p[0].x - (w - last.x - last.w)).abs() <= 1.0, "{p:?}");
+                if w > 1000.0 {
+                    assert!((p[0].x - (w - last.x - last.w)).abs() <= 1.0, "{p:?}");
+                } else {
+                    // Too narrow: the end stays on the screen instead of sliding off it.
+                    assert!(last.x + last.w <= w - 8.0 + 1.0, "{p:?}");
+                }
             }
         }
     }

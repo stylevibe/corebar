@@ -376,8 +376,13 @@ pub enum Act {
     Tray(usize),
     TrayMenu(usize),
     Wallpaper(String),
-    /// One of the pictures that come with CORE Bar: which one, and lock screen instead of wallpaper.
-    Design(u8, bool),
+    /// One of the pictures that come with CORE Bar: which one, and what to do with it:
+    /// 0 wallpaper, 1 lock screen, 2 the whole theme (wallpaper and bar colours together).
+    Design(u8, u8),
+    /// The design the user made, the same three ways.
+    CustomDesign(u8),
+    /// Pick a picture from the user's own files: lock screen instead of wallpaper.
+    ChoosePicture(bool),
     ScreenDay(i64),
     RunDialog,
     /// As administrator?

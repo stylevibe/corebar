@@ -76,6 +76,10 @@ choice!(
     IdleTheme { Black, Coffee, Magic, Vintage, Dragon, Hero }
 );
 choice!(
+    /// The pattern of a design the user makes.
+    CustomPattern { Rings, Dots, Waves, Plain }
+);
+choice!(
     /// When the bar leaves by itself.
     Hide { Never, Covered, Always }
 );
@@ -350,6 +354,7 @@ pub struct Config {
     pub feeds: Feeds,
     pub ai: Ai,
     pub tools: Tools,
+    pub design: DesignCfg,
 }
 
 /// Something of Windows another program can stand in for.
@@ -477,6 +482,20 @@ pub struct Idle {
 impl Default for Idle {
     fn default() -> Self {
         Self { on: true, minutes: 5, style: IdleStyle::FlipClock, theme: IdleTheme::Black, countdown: 25 }
+    }
+}
+
+/// A design the user makes: a colour and a pattern.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DesignCfg {
+    /// `#rrggbb`, the main colour of the design.
+    pub custom_colour: String,
+    pub custom_pattern: CustomPattern,
+}
+impl Default for DesignCfg {
+    fn default() -> Self {
+        Self { custom_colour: "#211611".into(), custom_pattern: CustomPattern::Rings }
     }
 }
 
@@ -1476,6 +1495,9 @@ impl Config {
         }
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
+        }
+        if Color::parse(&self.design.custom_colour).is_none() {
+            self.design.custom_colour = DesignCfg::default().custom_colour;
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);

@@ -253,6 +253,39 @@ impl List<'_, '_, '_> {
             }
         }
     }
+    /// The designs as little pictures to choose from, three in a row. `mode`: 0 wallpaper,
+    /// 1 lock screen, 2 the whole theme. The user's own design comes first.
+    fn designs(&mut self, mode: u8) {
+        if self.find.is_some() {
+            return;
+        }
+        let cfg = &self.ui.st.cfg.design;
+        let pattern = match cfg.custom_pattern {
+            CustomPattern::Rings => "rings",
+            CustomPattern::Dots => "dots",
+            CustomPattern::Waves => "waves",
+            CustomPattern::Plain => "plain",
+        };
+        let mut all: Vec<(String, &'static str, Act)> = vec![(format!("design:custom:{}:{pattern}", cfg.custom_colour), tr("My design"), Act::CustomDesign(mode))];
+        for (which, name) in DESIGNS {
+            all.push((format!("design:{which}"), tr(name), Act::Design(which, mode)));
+        }
+        for row in all.chunks(3) {
+            let cells = self.a.cut_top(118.0).columns(3, 10.0);
+            if self.dry {
+                continue;
+            }
+            for ((key, name, act), cell) in row.iter().zip(cells) {
+                let pic = rect(cell.x, cell.y + 4.0, cell.w, 86.0);
+                match self.ui.st.icon(key) {
+                    Some(b) => self.ui.p.image(&b, pic, 12.0, 1.0),
+                    None => self.ui.plate(pic, 12.0, self.ui.c.card),
+                }
+                self.ui.center(name, rect(cell.x, cell.y + 92.0, cell.w, 20.0), 12.5, 600, self.ui.c.text);
+                self.ui.spot(rect(cell.x, cell.y + 4.0, cell.w, 108.0), name, 12.0, act.clone());
+            }
+        }
+    }
     fn note(&mut self, s: &str) {
         if self.find.is_some() {
             return;
@@ -362,6 +395,8 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "look.marquee",
             "look.saving",
             "look.album_colour",
+            "design.custom_colour",
+            "design.custom_pattern",
         ],
         Page::Bar => &[
             "bar.edge",
@@ -572,6 +607,55 @@ fn stand_ins(l: &mut List) {
     }
 }
 
+/// The designs that come with CORE Bar, by number and name. The pictures are in designs.rs.
+const DESIGNS: [(u8, &str); 12] = [
+    (0, "Black rings"),
+    (1, "Black clock"),
+    (2, "Coffee"),
+    (3, "Magic school"),
+    (4, "Vintage"),
+    (5, "Dragon"),
+    (6, "Hero"),
+    (7, "Mountains"),
+    (8, "Ocean"),
+    (9, "Forest"),
+    (10, "Sunset"),
+    (11, "City night"),
+];
+
+/// Make your own design: a colour and a pattern. It is the first picture in every list below.
+fn custom_design(l: &mut List) {
+    let cfg = &l.ui.st.cfg;
+    l.pick(
+        tr("Create your own: pattern"),
+        tr("Your design is the first picture below"),
+        picks!(
+            cfg.design.custom_pattern,
+            design.custom_pattern;
+            tr("Rings") => CustomPattern::Rings,
+            tr("Dots") => CustomPattern::Dots,
+            tr("Waves") => CustomPattern::Waves,
+            tr("Plain") => CustomPattern::Plain
+        ),
+    );
+    let cur = cfg.design.custom_colour.clone();
+    let Some(q) = l.row(tr("Create your own: colour"), "", 240.0) else { return };
+    let c = l.ui.c;
+    let mut x = q.right();
+    for hex in ["#211611", "#7c2d12", "#14532d", "#0c4a6e", "#1e3a8a", "#581c87", "#831843", "#111827"].iter().rev() {
+        let r = rect(x - 28.0, q.cy() - 13.0, 26.0, 26.0);
+        x -= 29.0;
+        if let Some(col) = smooth_core::color::Color::parse(hex) {
+            l.ui.p.circle(r.cx(), r.cy(), 10.0, col);
+        }
+        if *hex == cur {
+            l.ui.p.ring(r.cx(), r.cy(), 12.6, 1.8, 1.0, c.text, c.text);
+        }
+        let v = hex.to_string();
+        l.ui.spot(r, hex, 13.0, Act::Set(Rc::new(move |c: &mut Config| c.design.custom_colour = v.clone()))).role = Role::Radio(*hex == cur);
+    }
+}
+
 fn look(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
@@ -616,21 +700,19 @@ fn look(l: &mut List) {
     let font = Some(cfg.look.font.as_str()).filter(|f| !f.is_empty()).unwrap_or(tr("Like Windows"));
     let wide = l.ui.p.measure(font, 13.0, 600).max(100.0);
     l.select(tr("Typeface"), "", font, wide, Menu::Fonts);
-    l.section(tr("Wallpaper and lock screen"));
-    l.note(tr("Designs that come with CORE Bar. Use one as your wallpaper, or as your lock screen."));
-    for (which, name, about) in [
-        (0, tr("Black rings"), tr("Dark, with orange rings")),
-        (1, tr("Black clock"), tr("Dark notebook page, with a clock")),
-        (2, tr("Coffee"), tr("Warm brown, with a cup")),
-        (3, tr("Magic school"), tr("Deep blue and gold, with a moon")),
-        (4, tr("Vintage"), tr("Old city grey and gold, with a watch")),
-        (5, tr("Dragon"), tr("Dark red, with flames")),
-        (6, tr("Hero"), tr("Blue and red, with a shield")),
-    ] {
-        l.button(name, about, tr("Wallpaper"), Act::Design(which, false));
-        l.button(name, about, tr("Lock screen"), Act::Design(which, true));
-    }
+    l.section(tr("Themes"));
+    l.note(tr("One tap sets the wallpaper and the bar colours together. Pick a picture below."));
+    l.designs(2);
+    l.section(tr("Wallpaper"));
+    l.note(tr("Create your own, pick a picture below, or choose one from your files. The bar colour matches the picture by itself."));
+    custom_design(l);
+    l.button(tr("Select wallpaper from your files"), tr("A picture from this PC"), tr("Choose"), Act::ChoosePicture(false));
+    l.designs(0);
     l.button(tr("More wallpapers"), tr("Pictures from this PC and from Windows"), tr("Open"), Act::Toggle(What::Widget(Island::Wallpaper)));
+    l.section(tr("Lock screen"));
+    l.note(tr("The picture Windows shows before you sign in. Create your own, or pick one below."));
+    l.button(tr("Select lock screen picture from your files"), tr("A picture from this PC"), tr("Choose"), Act::ChoosePicture(true));
+    l.designs(1);
     l.button(tr("Windows lock screen settings"), "", tr("Open"), Act::Url("ms-settings:lockscreen".into()));
     l.section(tr("Motion"));
     l.pick(tr("Animations"), "", picks!(cfg.look.animations, look.animations; tr("Like Windows") => Animations::Windows, tr("On") => Animations::On, tr("Off") => Animations::Off));

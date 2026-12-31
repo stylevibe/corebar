@@ -1,5 +1,6 @@
 //! The theme designs, drawn in code when they are used. No picture files to carry: simple shapes on a
 //! gradient, encoded as a PNG by the platform. All of them are our own generic drawings.
+use smooth_core::config::CustomPattern;
 use smooth_platform::image::{self, Pixels};
 
 const W: u32 = 1920;
@@ -13,6 +14,119 @@ pub fn theme(which: u8) -> Option<(&'static str, Vec<u8>)> {
     image::png(&px).ok().map(|b| (name, b))
 }
 
+/// A small copy of a design, for the preview boxes in settings. The two black designs are picture
+/// files; the rest are drawn and shrunk. Runs on a worker thread.
+pub fn preview(which: u8) -> Option<Pixels> {
+    let px = match which {
+        0 => image::decode(include_bytes!("../../../assets/corebar-black-rings.png"), 320).ok()?,
+        1 => image::decode(include_bytes!("../../../assets/corebar-black-clock.png"), 320).ok()?,
+        _ => picture(which)?.1,
+    };
+    Some(shrink(&px, 320))
+}
+
+/// A design the user made, as a PNG file.
+pub fn custom(colour: &str, pattern: CustomPattern) -> Option<Vec<u8>> {
+    image::png(&custom_picture(colour, pattern)).ok()
+}
+
+/// A small copy of the user's own design, for its preview box.
+pub fn custom_preview(colour: &str, pattern: CustomPattern) -> Pixels {
+    shrink(&custom_picture(colour, pattern), 320)
+}
+
+fn custom_picture(colour: &str, pattern: CustomPattern) -> Pixels {
+    let base = parse(colour).unwrap_or([33, 22, 17]);
+    let dark = base.map(|v| (v as f32 * 0.45) as u8);
+    let light = base.map(|v| (v as f32 + (255.0 - v as f32) * 0.55) as u8);
+    let mut c = Canvas::new(base, dark);
+    match pattern {
+        CustomPattern::Rings => {
+            for i in 0..7 {
+                c.ring(960.0, 540.0, 90.0 + i as f32 * 72.0, 5.0, if i % 2 == 0 { light } else { ORANGE }, 0.75);
+            }
+            c.disc(960.0, 540.0, 34.0, ORANGE, 0.95);
+        }
+        CustomPattern::Dots => {
+            c.dots(260, 21, light, 0.85, 5.0);
+            c.disc(960.0, 540.0, 120.0, ORANGE, 0.9);
+        }
+        CustomPattern::Waves => {
+            for row in 0..9 {
+                let y = 180.0 + row as f32 * 92.0;
+                let mut prev = (0.0, y);
+                for i in 1..=48 {
+                    let x = i as f32 * 40.0;
+                    let p = (x, y + (x / 190.0 + row as f32).sin() * 34.0);
+                    c.line(prev.0, prev.1, p.0, p.1, 7.0, if row % 2 == 0 { light } else { ORANGE }, 0.7);
+                    prev = p;
+                }
+            }
+        }
+        CustomPattern::Plain => {
+            c.disc(1500.0, 260.0, 210.0, light, 0.35);
+            c.ring(1500.0, 260.0, 260.0, 4.0, ORANGE, 0.7);
+        }
+    }
+    Pixels { w: W, h: H, bgra: c.bgra }
+}
+
+fn parse(hex: &str) -> Option<Rgb> {
+    let h = hex.strip_prefix('#')?;
+    if h.len() != 6 {
+        return None;
+    }
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
+}
+
+/// Shrink a picture to about `wide` pixels across, averaging each block of pixels.
+fn shrink(px: &Pixels, wide: u32) -> Pixels {
+    if px.w <= wide {
+        return Pixels { w: px.w, h: px.h, bgra: px.bgra.clone() };
+    }
+    let (w, h) = (wide, (px.h * wide / px.w).max(1));
+    let mut bgra = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let (x0, x1) = (x * px.w / w, ((x + 1) * px.w / w).max(x * px.w / w + 1));
+            let (y0, y1) = (y * px.h / h, ((y + 1) * px.h / h).max(y * px.h / h + 1));
+            let mut sum = [0u32; 4];
+            for sy in y0..y1.min(px.h) {
+                for sx in x0..x1.min(px.w) {
+                    let at = ((sy * px.w + sx) * 4) as usize;
+                    for i in 0..4 {
+                        sum[i] += px.bgra[at + i] as u32;
+                    }
+                }
+            }
+            let n = ((x1.min(px.w) - x0) * (y1.min(px.h) - y0)).max(1);
+            let at = ((y * w + x) * 4) as usize;
+            for i in 0..4 {
+                bgra[at + i] = (sum[i] / n) as u8;
+            }
+        }
+    }
+    Pixels { w, h, bgra }
+}
+
+/// The bar colour that goes with a design, when the whole theme is used.
+pub fn accent(which: u8) -> &'static str {
+    match which {
+        2 => "#fb923c",
+        3 => "#facc15",
+        4 => "#d4af37",
+        5 => "#fb7185",
+        6 => "#7aa2f7",
+        7 => "#7aa2f7",
+        8 => "#2dd4bf",
+        9 => "#4ade80",
+        10 => "#fb923c",
+        11 => "#a78bfa",
+        _ => "#fb923c",
+    }
+}
+
 fn picture(which: u8) -> Option<(&'static str, Pixels)> {
     let (name, top, bottom, draw): (&str, Rgb, Rgb, fn(&mut Canvas)) = match which {
         2 => ("corebar-coffee.png", [74, 44, 23], [24, 14, 8], coffee),
@@ -20,6 +134,11 @@ fn picture(which: u8) -> Option<(&'static str, Pixels)> {
         4 => ("corebar-vintage.png", [58, 54, 48], [18, 17, 15], vintage),
         5 => ("corebar-dragon.png", [71, 16, 12], [16, 4, 4], dragon),
         6 => ("corebar-hero.png", [10, 26, 58], [5, 10, 28], hero),
+        7 => ("corebar-mountains.png", [24, 38, 66], [8, 12, 24], mountains),
+        8 => ("corebar-ocean.png", [8, 70, 92], [3, 26, 44], ocean),
+        9 => ("corebar-forest.png", [16, 52, 36], [5, 20, 14], forest),
+        10 => ("corebar-sunset.png", [120, 52, 44], [30, 16, 34], sunset),
+        11 => ("corebar-city.png", [12, 16, 40], [4, 6, 18], city),
         _ => return None,
     };
     let mut c = Canvas::new(top, bottom);
@@ -311,13 +430,71 @@ fn hero(c: &mut Canvas) {
     c.poly(&star, CREAM, 1.0);
 }
 
+fn mountains(c: &mut Canvas) {
+    c.dots(120, 7, [220, 232, 255], 0.8, 2.2);
+    c.disc(1520.0, 230.0, 86.0, CREAM, 0.95);
+    c.poly(&[(0.0, 1080.0), (0.0, 720.0), (420.0, 380.0), (760.0, 700.0), (1080.0, 430.0), (1420.0, 720.0), (1920.0, 520.0), (1920.0, 1080.0)], [30, 44, 74], 1.0);
+    c.poly(&[(350.0, 452.0), (420.0, 380.0), (492.0, 454.0), (452.0, 438.0), (420.0, 468.0), (388.0, 436.0)], CREAM, 0.95);
+    c.poly(&[(1018.0, 496.0), (1080.0, 430.0), (1144.0, 498.0), (1108.0, 482.0), (1080.0, 510.0), (1050.0, 480.0)], CREAM, 0.95);
+    c.poly(&[(0.0, 1080.0), (0.0, 900.0), (520.0, 760.0), (1040.0, 920.0), (1500.0, 800.0), (1920.0, 920.0), (1920.0, 1080.0)], [12, 18, 34], 1.0);
+}
+
+fn ocean(c: &mut Canvas) {
+    c.disc(960.0, 360.0, 150.0, [255, 224, 160], 0.95);
+    for row in 0..11 {
+        let y = 520.0 + row as f32 * 52.0;
+        let mut prev = (0.0, y);
+        for i in 1..=48 {
+            let x = i as f32 * 40.0;
+            let p = (x, y + (x / 160.0 + row as f32 * 1.3).sin() * 16.0);
+            c.line(prev.0, prev.1, p.0, p.1, 6.0, if row % 2 == 0 { [140, 230, 220] } else { CREAM }, 0.55);
+            prev = p;
+        }
+    }
+    c.poly(&[(760.0, 470.0), (1160.0, 470.0), (1080.0, 540.0), (830.0, 540.0)], [20, 30, 44], 1.0);
+    c.poly(&[(960.0, 210.0), (960.0, 460.0), (1120.0, 460.0)], CREAM, 0.95);
+    c.poly(&[(940.0, 260.0), (940.0, 460.0), (820.0, 460.0)], [255, 214, 170], 0.95);
+}
+
+fn forest(c: &mut Canvas) {
+    c.dots(90, 9, [210, 255, 220], 0.6, 2.0);
+    c.disc(420.0, 220.0, 70.0, CREAM, 0.9);
+    for (i, x) in (0..13).map(|i| (i, i as f32 * 160.0 - 40.0)) {
+        let h = 420.0 + scatter(i, 9).0 * 260.0;
+        let top = 1080.0 - h;
+        c.poly(&[(x, 1080.0), (x + 90.0, top), (x + 180.0, 1080.0)], [10, 34, 22], 1.0);
+        c.poly(&[(x + 30.0, top + 190.0), (x + 90.0, top + 60.0), (x + 150.0, top + 190.0)], [22, 66, 42], 1.0);
+    }
+    c.ellipse(960.0, 1120.0, 1200.0, 170.0, [6, 22, 14], 1.0);
+    c.dots(50, 19, [255, 240, 170], 0.8, 2.6);
+}
+
+fn sunset(c: &mut Canvas) {
+    c.disc(960.0, 640.0, 240.0, [255, 176, 92], 0.98);
+    for (y, a) in [(560.0, 0.16), (650.0, 0.2), (740.0, 0.24)] {
+        c.ellipse(960.0, y, 900.0, 26.0, [255, 210, 170], a);
+    }
+    c.poly(&[(0.0, 1080.0), (0.0, 860.0), (460.0, 760.0), (920.0, 880.0), (1380.0, 770.0), (1920.0, 880.0), (1920.0, 1080.0)], [34, 18, 40], 1.0);
+    for (x, y) in [(520.0, 300.0), (660.0, 250.0), (1260.0, 280.0), (1400.0, 330.0)] {
+        c.line(x - 34.0, y, x, y - 16.0, 6.0, [30, 16, 34], 0.9);
+        c.line(x, y - 16.0, x + 34.0, y, 6.0, [30, 16, 34], 0.9);
+    }
+}
+
+fn city(c: &mut Canvas) {
+    c.dots(150, 11, [220, 228, 255], 0.85, 2.2);
+    c.disc(1580.0, 210.0, 64.0, CREAM, 0.95);
+    c.skyline(11, [16, 20, 44], [255, 214, 140]);
+    c.skyline(23, [8, 10, 26], [170, 220, 255]);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn every_theme_draws_a_full_opaque_picture() {
         let mut seen = Vec::new();
-        for which in 2..=6 {
+        for which in 2..=11 {
             let (name, px) = picture(which).unwrap();
             assert!(name.ends_with(".png"), "{name}");
             assert_eq!((px.w, px.h), (W, H));
@@ -329,6 +506,6 @@ mod tests {
             assert!(!seen.contains(&sum), "{name} looks like another theme");
             seen.push(sum);
         }
-        assert!(picture(0).is_none() && picture(1).is_none() && picture(7).is_none());
+        assert!(picture(0).is_none() && picture(1).is_none() && picture(12).is_none());
     }
 }
