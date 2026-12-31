@@ -5,7 +5,7 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.8.0
 
-- Real photographs from Unsplash for wallpaper, lock screen and themes. Tap a picture, it downloads and sets itself.
+- Real photographs from Unsplash for wallpaper, lock screen and themes. Tap a picture, it downloads and sets itself
 - The bar colour follows the desktop wallpaper, even one set by hand in Windows.
 - Microphone button is always on the bar: click to mute, click again to unmute. Speaker click mutes too.
 - Notifications show in the island, and the Windows banners stay hidden.
