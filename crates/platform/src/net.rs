@@ -5,8 +5,8 @@ pub use smooth_core::bluetooth::Bluetooth;
 use smooth_core::bluetooth::{devices, kind, Level, Paired};
 use smooth_core::hush::{out, Hush};
 use std::collections::HashMap;
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::os::windows::process::CommandExt;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -17,8 +17,8 @@ use windows::Foundation::TypedEventHandler;
 use windows::Networking::Connectivity::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::NetworkManagement::WiFi::*;
-use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows::Win32::System::Registry::{RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET};
+use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Wifi {
@@ -317,7 +317,11 @@ impl Wlan {
             Ok(v) => Ok(v.into_iter().map(|e| e.wifi).collect()),
             Err(e) => {
                 let l = fallback_entries();
-                if l.is_empty() { Err(e) } else { Ok(l.into_iter().map(|e| e.wifi).collect()) }
+                if l.is_empty() {
+                    Err(e)
+                } else {
+                    Ok(l.into_iter().map(|e| e.wifi).collect())
+                }
             }
         }
     }
@@ -328,7 +332,7 @@ impl Wlan {
         let e = entries.iter().find(|e| e.wifi.ssid == ssid).or_else(|| seen.0.get(ssid).map(|(_, e)| e))?;
         let save = |xml: String, replace: bool| unsafe {
             let mut why = 0;
-            WlanSetProfile(self.handle, &self.interface, 0, &HSTRING::from(xml), None, replace, None, &mut why) == 0 || add_profile(&xml)
+            WlanSetProfile(self.handle, &self.interface, 0, &HSTRING::from(&xml), None, replace, None, &mut why) == 0 || add_profile(&xml)
         };
         let (name, forget_on_fail) = match password {
             Some(p) => {
@@ -351,7 +355,7 @@ impl Wlan {
         let name_str = name.to_string();
         let name = HSTRING::from(name);
         let c = WLAN_CONNECTION_PARAMETERS { wlanConnectionMode: wlan_connection_mode_profile, strProfile: PCWSTR(name.as_ptr()), dot11BssType: dot11_BSS_type_any, ..Default::default() };
-        if unsafe { WlanConnect(self.handle, &self.interface, &c, None) } != 0 && !netsh_connect(name_str, ssid) {
+        if unsafe { WlanConnect(self.handle, &self.interface, &c, None) } != 0 && !netsh_connect(&name_str, ssid) {
             if forget_on_fail {
                 self.forget(ssid);
             }
@@ -361,7 +365,7 @@ impl Wlan {
     }
     /// `true` when it is gone.
     fn forget(&self, profile: &str) -> bool {
-        unsafe { WlanDeleteProfile(self.handle, &self.interface, &HSTRING::from(profile), None) == 0 }
+        (unsafe { WlanDeleteProfile(self.handle, &self.interface, &HSTRING::from(profile), None) == 0 })
             || netsh(&["wlan", "delete", "profile", &format!("name={profile}")]).is_some_and(|t| !t.to_lowercase().contains("not found"))
     }
 }
@@ -469,7 +473,13 @@ fn parse_current(text: &str) -> Option<(String, String, u32)> {
 }
 fn auth_of(auth: &str, encryption: &str) -> (DOT11_AUTH_ALGORITHM, DOT11_CIPHER_ALGORITHM, bool) {
     let a = auth.to_lowercase();
-    let cipher = if encryption.to_lowercase().contains("tkip") { DOT11_CIPHER_ALGO_TKIP } else if encryption.to_lowercase().contains("none") { DOT11_CIPHER_ALGO_NONE } else { DOT11_CIPHER_ALGO_CCMP };
+    let cipher = if encryption.to_lowercase().contains("tkip") {
+        DOT11_CIPHER_ALGO_TKIP
+    } else if encryption.to_lowercase().contains("none") {
+        DOT11_CIPHER_ALGO_NONE
+    } else {
+        DOT11_CIPHER_ALGO_CCMP
+    };
     let personal = a.contains("personal") || a.contains("psk") || a.contains("sae");
     let algo = if a.contains("wpa3") && personal {
         DOT11_AUTH_ALGO_WPA3_SAE
