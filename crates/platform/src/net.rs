@@ -5,6 +5,7 @@ pub use smooth_core::bluetooth::Bluetooth;
 use smooth_core::bluetooth::{devices, kind, Level, Paired};
 use smooth_core::hush::{out, Hush};
 use std::collections::HashMap;
+use std::os::windows::process::CommandExt;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -17,6 +18,7 @@ use windows::Networking::Connectivity::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::NetworkManagement::WiFi::*;
 use windows::Win32::System::Registry::{RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET};
+use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Wifi {
@@ -298,20 +300,39 @@ impl Wlan {
     fn read(&self, net: &mut Net, seen: &mut Seen) {
         match self.entries() {
             Ok(l) => (net.networks, net.blocked) = (seen.update(l, Instant::now()), false),
-            Err(e) => net.blocked = e == ERROR_ACCESS_DENIED.0,
+            // Windows withholds this list until location access is allowed for desktop apps.
+            // netsh usually still answers, so nobody has to allow location just to see Wi-Fi.
+            Err(e) => {
+                let l = fallback_entries();
+                if l.is_empty() {
+                    net.blocked = e == ERROR_ACCESS_DENIED.0;
+                } else {
+                    (net.networks, net.blocked) = (seen.update(l, Instant::now()), false);
+                }
+            }
         }
     }
     fn list(&self) -> std::result::Result<Vec<Wifi>, u32> {
-        self.entries().map(|v| v.into_iter().map(|e| e.wifi).collect())
+        match self.entries() {
+            Ok(v) => Ok(v.into_iter().map(|e| e.wifi).collect()),
+            Err(e) => {
+                let l = fallback_entries();
+                if l.is_empty() {
+                    Err(e)
+                } else {
+                    Ok(l.into_iter().map(|e| e.wifi).collect())
+                }
+            }
+        }
     }
     /// `Some(forget_on_fail)` when a connection attempt started.
     fn connect(&self, ssid: &str, password: Option<&str>, seen: &Seen) -> Option<bool> {
-        let entries = self.entries().unwrap_or_default();
+        let entries = self.entries().unwrap_or_else(|_| fallback_entries());
         // Not in the list any more, but maybe only for a moment.
         let e = entries.iter().find(|e| e.wifi.ssid == ssid).or_else(|| seen.0.get(ssid).map(|(_, e)| e))?;
         let save = |xml: String, replace: bool| unsafe {
             let mut why = 0;
-            WlanSetProfile(self.handle, &self.interface, 0, &HSTRING::from(xml), None, replace, None, &mut why) == 0
+            WlanSetProfile(self.handle, &self.interface, 0, &HSTRING::from(&xml), None, replace, None, &mut why) == 0 || add_profile(&xml)
         };
         let (name, forget_on_fail) = match password {
             Some(p) => {
@@ -331,9 +352,10 @@ impl Wlan {
             }
             None => return None,
         };
+        let name_str = name.to_string();
         let name = HSTRING::from(name);
         let c = WLAN_CONNECTION_PARAMETERS { wlanConnectionMode: wlan_connection_mode_profile, strProfile: PCWSTR(name.as_ptr()), dot11BssType: dot11_BSS_type_any, ..Default::default() };
-        if unsafe { WlanConnect(self.handle, &self.interface, &c, None) } != 0 {
+        if unsafe { WlanConnect(self.handle, &self.interface, &c, None) } != 0 && !netsh_connect(&name_str, ssid) {
             if forget_on_fail {
                 self.forget(ssid);
             }
@@ -343,7 +365,8 @@ impl Wlan {
     }
     /// `true` when it is gone.
     fn forget(&self, profile: &str) -> bool {
-        unsafe { WlanDeleteProfile(self.handle, &self.interface, &HSTRING::from(profile), None) == 0 }
+        (unsafe { WlanDeleteProfile(self.handle, &self.interface, &HSTRING::from(profile), None) == 0 })
+            || netsh(&["wlan", "delete", "profile", &format!("name={profile}")]).is_some_and(|t| !t.to_lowercase().contains("not found"))
     }
 }
 impl Drop for Wlan {
@@ -395,6 +418,154 @@ impl Scan {
             Err(RecvTimeoutError::Disconnected) => None,
         }
     }
+}
+
+/// Runs netsh without a window. `None` when it cannot be run at all.
+fn netsh(args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new(crate::util::system("netsh.exe")).args(args).creation_flags(CREATE_NO_WINDOW.0).output().ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+fn netsh_connect(profile: &str, ssid: &str) -> bool {
+    netsh(&["wlan", "connect", &format!("name={profile}"), &format!("ssid={ssid}")]).is_some_and(|t| t.to_lowercase().contains("success"))
+}
+/// Saves a profile through netsh, for when the direct call is refused. The file
+/// holds the password, so it is deleted as soon as netsh has read it.
+fn add_profile(xml: &str) -> bool {
+    let path = std::env::temp_dir().join(format!("corebar-wifi-{}.xml", std::process::id()));
+    if std::fs::write(&path, xml).is_err() {
+        return false;
+    }
+    let done = netsh(&["wlan", "add", "profile", &format!("filename={}", path.display()), "user=current"]).is_some_and(|t| t.to_lowercase().contains("added"));
+    let _ = std::fs::remove_file(&path);
+    done
+}
+/// The value after the first colon of a `Label : value` line, when the label starts with `label`.
+fn value<'a>(line: &'a str, label: &str) -> Option<&'a str> {
+    let (l, v) = line.trim().split_once(':')?;
+    l.trim().starts_with(label).then(|| v.trim())
+}
+/// Saved profile names from `netsh wlan show profiles`.
+fn parse_profiles(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| {
+            let (label, v) = l.trim().split_once(':')?;
+            (label.trim().ends_with("Profile") && !v.trim().is_empty()).then(|| v.trim().to_string())
+        })
+        .collect()
+}
+/// The network in use from `netsh wlan show interfaces`: name, profile, signal.
+fn parse_current(text: &str) -> Option<(String, String, u32)> {
+    let (mut ssid, mut profile, mut signal, mut connected) = (String::new(), String::new(), 0, false);
+    for l in text.lines() {
+        if let Some(v) = value(l, "SSID") {
+            if ssid.is_empty() {
+                ssid = v.into();
+            }
+        } else if let Some(v) = value(l, "Profile") {
+            profile = v.into();
+        } else if let Some(v) = value(l, "Signal") {
+            signal = v.trim_end_matches('%').trim().parse().unwrap_or(0);
+        } else if let Some(v) = value(l, "State") {
+            connected = v.eq_ignore_ascii_case("connected");
+        }
+    }
+    (connected && !ssid.is_empty()).then_some((ssid, profile, signal))
+}
+fn auth_of(auth: &str, encryption: &str) -> (DOT11_AUTH_ALGORITHM, DOT11_CIPHER_ALGORITHM, bool) {
+    let a = auth.to_lowercase();
+    let cipher = if encryption.to_lowercase().contains("tkip") {
+        DOT11_CIPHER_ALGO_TKIP
+    } else if encryption.to_lowercase().contains("none") {
+        DOT11_CIPHER_ALGO_NONE
+    } else {
+        DOT11_CIPHER_ALGO_CCMP
+    };
+    let personal = a.contains("personal") || a.contains("psk") || a.contains("sae");
+    let algo = if a.contains("wpa3") && personal {
+        DOT11_AUTH_ALGO_WPA3_SAE
+    } else if a.contains("wpa3") {
+        DOT11_AUTH_ALGO_WPA3
+    } else if a.contains("wpa2") && personal {
+        DOT11_AUTH_ALGO_RSNA_PSK
+    } else if a.contains("wpa2") {
+        DOT11_AUTH_ALGO_RSNA
+    } else if a.contains("wpa") && personal {
+        DOT11_AUTH_ALGO_WPA_PSK
+    } else if a.contains("wpa") {
+        DOT11_AUTH_ALGO_WPA
+    } else {
+        DOT11_AUTH_ALGO_80211_OPEN
+    };
+    (algo, cipher, algo != DOT11_AUTH_ALGO_80211_OPEN || cipher != DOT11_CIPHER_ALGO_NONE)
+}
+/// Networks from `netsh wlan show networks mode=bssid`, with saved ones marked
+/// and the one in use first-hand from the interface list. This is the route
+/// that needs no location permission.
+fn parse_networks(text: &str, profiles: &[String], current: Option<&(String, String, u32)>) -> Vec<Entry> {
+    let mut out: Vec<Entry> = vec![];
+    let (mut ssid, mut auth, mut encryption) = (String::new(), String::new(), String::new());
+    let mut signal: Option<u32> = None;
+    let flush = |out: &mut Vec<Entry>, ssid: &str, auth: &str, encryption: &str, signal: Option<u32>| {
+        if ssid.is_empty() {
+            return;
+        }
+        let (algo, cipher, secure) = auth_of(auth, encryption);
+        let known = profiles.iter().any(|p| p == ssid);
+        let w = Wifi { ssid: ssid.into(), signal: signal.unwrap_or(0), secure, known, connected: false, profile: if known { ssid.into() } else { String::new() } };
+        match out.iter_mut().find(|o| o.wifi.ssid == w.ssid) {
+            Some(o) => {
+                if w.signal > o.wifi.signal {
+                    (o.auth, o.cipher) = (algo, cipher);
+                }
+                o.wifi.signal = o.wifi.signal.max(w.signal);
+                o.wifi.secure |= w.secure;
+                o.wifi.known |= w.known;
+                if o.wifi.profile.is_empty() {
+                    o.wifi.profile = w.profile;
+                }
+            }
+            None => out.push(Entry { wifi: w, auth: algo, cipher }),
+        }
+    };
+    for l in text.lines() {
+        if let Some(v) = value(l, "SSID") {
+            flush(&mut out, &ssid, &auth, &encryption, signal);
+            (ssid, auth, encryption, signal) = (v.into(), String::new(), String::new(), None);
+        } else if let Some(v) = value(l, "Authentication") {
+            auth = v.into();
+        } else if let Some(v) = value(l, "Encryption") {
+            encryption = v.into();
+        } else if signal.is_none() {
+            if let Some(v) = value(l, "Signal") {
+                signal = v.trim_end_matches('%').trim().parse().ok();
+            }
+        }
+    }
+    flush(&mut out, &ssid, &auth, &encryption, signal);
+    if let Some((name, profile, sig)) = current {
+        match out.iter_mut().find(|o| &o.wifi.ssid == name) {
+            Some(o) => {
+                o.wifi.connected = true;
+                o.wifi.known = true;
+                o.wifi.signal = o.wifi.signal.max(*sig);
+                if o.wifi.profile.is_empty() {
+                    o.wifi.profile = profile.clone();
+                }
+            }
+            None => out.push(Entry {
+                wifi: Wifi { ssid: name.clone(), signal: *sig, secure: true, known: true, connected: true, profile: profile.clone() },
+                auth: DOT11_AUTH_ALGO_RSNA_PSK,
+                cipher: DOT11_CIPHER_ALGO_CCMP,
+            }),
+        }
+    }
+    out
+}
+fn fallback_entries() -> Vec<Entry> {
+    let profiles = netsh(&["wlan", "show", "profiles"]).map_or(vec![], |t| parse_profiles(&t));
+    let current = netsh(&["wlan", "show", "interfaces"]).and_then(|t| parse_current(&t));
+    let text = netsh(&["wlan", "show", "networks", "mode=bssid"]).unwrap_or_default();
+    parse_networks(&text, &profiles, current.as_ref())
 }
 
 fn profile_for(ssid: &str, password: &str, auth: DOT11_AUTH_ALGORITHM, cipher: DOT11_CIPHER_ALGORITHM) -> Option<String> {
@@ -856,6 +1027,23 @@ mod tests {
         for auth in [DOT11_AUTH_ALGO_RSNA_PSK, DOT11_AUTH_ALGO_WPA_PSK, DOT11_AUTH_ALGO_WPA3_SAE] {
             assert!(profile_for("home", "", auth, DOT11_CIPHER_ALGO_CCMP).is_none());
         }
+    }
+
+    #[test]
+    fn networks_are_read_without_location() {
+        let text = "Interface name : Wi-Fi\nThere are 3 networks currently visible.\n\nSSID 1 : Home Net\n    Network type            : Infrastructure\n    Authentication          : WPA2-Personal\n    Encryption              : CCMP\n    BSSID 1                 : aa:bb:cc:dd:ee:ff\n         Signal             : 85%\n         Radio type         : 802.11ac\n    BSSID 2                 : aa:bb:cc:dd:ee:00\n         Signal             : 40%\n\nSSID 2 : Cafe: Guest\n    Authentication          : Open\n    Encryption              : None\n    BSSID 1                 : 11:22:33:44:55:66\n         Signal             : 60%\n\nSSID 3 : Office\n    Authentication          : WPA3-Personal\n    Encryption              : CCMP\n    BSSID 1                 : 11:22:33:44:55:77\n         Signal             : 70%\n";
+        let profiles = parse_profiles("Profiles on interface Wi-Fi:\n    All User Profile     : Home Net\n    All User Profile     : Old Place\n");
+        assert_eq!(profiles, ["Home Net", "Old Place"]);
+        let current = parse_current("    Name                   : Wi-Fi\n    SSID                   : Home Net\n    BSSID                  : aa:bb:cc:dd:ee:ff\n    State                  : connected\n    Signal                 : 88%\n    Profile                : Home Net\n");
+        let list = parse_networks(text, &profiles, current.as_ref());
+        let got: Vec<_> = list.iter().map(|e| (e.wifi.ssid.as_str(), e.wifi.signal, e.wifi.secure, e.wifi.known, e.wifi.connected)).collect();
+        assert_eq!(got, [("Home Net", 88, true, true, true), ("Cafe: Guest", 60, false, false, false), ("Office", 70, true, false, false)]);
+        assert_eq!(list[0].auth, DOT11_AUTH_ALGO_RSNA_PSK);
+        assert_eq!(list[1].auth, DOT11_AUTH_ALGO_80211_OPEN);
+        assert_eq!(list[2].auth, DOT11_AUTH_ALGO_WPA3_SAE);
+        // Nothing visible and nothing connected stays empty, so the panel can say so plainly.
+        assert!(parse_networks("There are 0 networks currently visible.", &[], None).is_empty());
+        assert!(parse_current("    State                  : disconnected\n").is_none());
     }
     #[test]
     fn a_device_is_asked_until_it_has_done_it() {

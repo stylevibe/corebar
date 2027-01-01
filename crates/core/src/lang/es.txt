@@ -1077,3 +1077,5 @@ Apps on the bar = Apps on the bar
 All in one line, or extra apps behind three dots = All in one line, or extra apps behind three dots
 Apps in one line = Apps in one line
 Extra apps in three dots = Extra apps in three dots
+No networks to show = No networks to show
+Windows is not sharing the list right now. Network settings below still works. = Windows is not sharing the list right now. Network settings below still works.
