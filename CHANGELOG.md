@@ -5,7 +5,7 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.8.2
 
-- Wi-Fi networks now show without allowing location access. If Windows hides the list, CORE Bar asks Windows another way and still shows saved networks and the one in use, and joining works from there too.
+- Wi-Fi networks now show without allowing location access. If Windows hides the list, CORE Bar asks Windows another way and still shows saved networks and the one in use, and joining works from there too
 
 ## 0.8.1
 
