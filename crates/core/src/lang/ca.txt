@@ -1080,3 +1080,6 @@ Apps in one line = Apps in one line
 Extra apps in three dots = Extra apps in three dots
 No networks to show = No networks to show
 Windows is not sharing the list right now. Network settings below still works. = Windows is not sharing the list right now. Network settings below still works.
+All networks = All networks
+Saved = Saved
+Windows will not show nearby Wi-Fi without location access. Saved networks still show here, and All networks below opens the Windows list. = Windows will not show nearby Wi-Fi without location access. Saved networks still show here, and All networks below opens the Windows list.

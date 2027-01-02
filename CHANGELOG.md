@@ -3,6 +3,10 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.3
+
+- Wi-Fi page fixed for location off: saved networks and the one in use now always show and can be joined, with no location access. Windows 11 will not show nearby networks to any app without location, so All networks below opens the Windows Wi-Fi list for the rest.
+
 ## 0.8.2
 
 - Wi-Fi networks now show without allowing location access. If Windows hides the list, CORE Bar asks Windows another way and still shows saved networks and the one in use, and joining works from there too

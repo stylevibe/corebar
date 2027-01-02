@@ -588,12 +588,23 @@ fn wifi(ui: &mut Ui, mut a: Rect) {
             ui.button(refresh, Some(g::REFRESH), tr("Refresh"), Kind::Normal, Act::RefreshWifi);
         }
     }
+    if on && st.net.blocked {
+        // Windows' own list is allowed to see nearby networks without location.
+        let all = foot.cut_left(118.0);
+        foot.cut_left(8.0);
+        ui.button(all, None, tr("All networks"), Kind::Normal, Act::Url("ms-availablenetworks:".into()));
+    }
     ui.button(foot, None, tr("Network settings"), Kind::Normal, Act::Url("ms-settings:network-wifi".into()));
     a.cut_bottom(10.0);
     if !on {
         ui.empty(a, g::WIFI[0], tr("Wi-Fi is off"), "");
-    } else if st.net.blocked {
-        ui.empty(a, g::WIFI[0], tr("No networks to show"), tr("Windows is not sharing the list right now. Network settings below still works."));
+    } else if st.net.networks.is_empty() && st.net.blocked {
+        ui.empty(
+            a,
+            g::WIFI[0],
+            tr("No networks to show"),
+            tr("Windows will not show nearby Wi-Fi without location access. Saved networks still show here, and All networks below opens the Windows list."),
+        );
     } else if st.net.networks.is_empty() {
         ui.empty(a, g::WIFI[4], tr("Looking for networks…"), "");
     } else {
@@ -748,6 +759,9 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 } else if w.connected {
                     ui.text(&w.ssid, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
                     ui.text(tr("Connected"), rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
+                } else if w.known && w.signal == 0 {
+                    ui.text(&w.ssid, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 400, c.text);
+                    ui.text(tr("Saved"), rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
                 } else if st.net.failed.as_deref() == Some(&w.ssid) {
                     ui.text(&w.ssid, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 400, c.text);
                     ui.text(tr("Could not connect"), rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.warn);

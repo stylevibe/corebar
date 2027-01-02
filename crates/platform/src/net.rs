@@ -16,6 +16,7 @@ use windows::Devices::Radios::*;
 use windows::Foundation::TypedEventHandler;
 use windows::Networking::Connectivity::*;
 use windows::Win32::Foundation::*;
+use windows::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS};
 use windows::Win32::NetworkManagement::WiFi::*;
 use windows::Win32::System::Registry::{RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
@@ -62,7 +63,8 @@ pub struct Net {
     pub dialing: Option<(String, bool)>,
     pub networks: Vec<Wifi>,
     pub scanning: bool,
-    /// Windows wants the location permission before it lists networks.
+    /// Windows will not list nearby networks without location access. Saved
+    /// networks and the one in use are still shown.
     pub blocked: bool,
     /// The network that is being joined right now.
     pub joining: Option<String>,
@@ -299,35 +301,66 @@ impl Wlan {
     }
     fn read(&self, net: &mut Net, seen: &mut Seen) {
         match self.entries() {
-            Ok(l) => (net.networks, net.blocked) = (seen.update(l, Instant::now()), false),
-            // Windows withholds this list until location access is allowed for desktop apps.
-            // netsh usually still answers, so nobody has to allow location just to see Wi-Fi.
-            Err(e) => {
-                let l = fallback_entries();
-                if l.is_empty() {
-                    net.blocked = e == ERROR_ACCESS_DENIED.0;
-                } else {
-                    (net.networks, net.blocked) = (seen.update(l, Instant::now()), false);
+            Ok(l) if !l.is_empty() => (net.networks, net.blocked) = (seen.update(l, Instant::now()), false),
+            // Windows 11 withholds the nearby list until location access is allowed
+            // for desktop apps, and netsh is refused the same way. Saved networks
+            // and the one in use need no location, so those still show.
+            other => {
+                net.blocked = matches!(other, Err(e) if e == ERROR_ACCESS_DENIED.0);
+                let l = self.fallback_entries();
+                if !l.is_empty() {
+                    net.networks = seen.update(l, Instant::now());
                 }
             }
         }
     }
     fn list(&self) -> std::result::Result<Vec<Wifi>, u32> {
         match self.entries() {
-            Ok(v) => Ok(v.into_iter().map(|e| e.wifi).collect()),
-            Err(e) => {
-                let l = fallback_entries();
+            Ok(v) if !v.is_empty() => Ok(v.into_iter().map(|e| e.wifi).collect()),
+            other => {
+                let l = self.fallback_entries();
                 if l.is_empty() {
-                    Err(e)
+                    other.map(|v| v.into_iter().map(|e| e.wifi).collect())
                 } else {
                     Ok(l.into_iter().map(|e| e.wifi).collect())
                 }
             }
         }
     }
+    /// Names of the networks Windows has saved. Reading the names needs no
+    /// location access, unlike the nearby list. No passwords are read.
+    fn saved_profiles(&self) -> Vec<String> {
+        unsafe {
+            let mut l = std::ptr::null_mut();
+            if WlanGetProfileList(self.handle, &self.interface, None, &mut l) != 0 || l.is_null() {
+                return vec![];
+            }
+            let out = std::slice::from_raw_parts((*l).ProfileInfo.as_ptr(), (*l).dwNumberOfItems as usize).iter().map(|i| crate::util::text(&i.strProfileName)).filter(|n| !n.is_empty()).collect();
+            WlanFreeMemory(l as _);
+            out
+        }
+    }
+    fn fallback_entries(&self) -> Vec<Entry> {
+        let mut profiles = self.saved_profiles();
+        if let Some(t) = netsh(&["wlan", "show", "profiles"]) {
+            for name in parse_profiles(&t) {
+                if !profiles.contains(&name) {
+                    profiles.push(name);
+                }
+            }
+        }
+        let current = netsh(&["wlan", "show", "interfaces"]).and_then(|t| parse_current(&t)).or_else(connected_now);
+        // With location off both of these are refused on Windows 11; the saved
+        // networks above are what is left, and they are enough to join again.
+        let mut text = netsh(&["wlan", "show", "networks", "mode=bssid"]).unwrap_or_default();
+        if !text.contains("SSID") {
+            text = netsh(&["wlan", "show", "networks"]).unwrap_or_default();
+        }
+        parse_networks(&text, &profiles, current.as_ref())
+    }
     /// `Some(forget_on_fail)` when a connection attempt started.
     fn connect(&self, ssid: &str, password: Option<&str>, seen: &Seen) -> Option<bool> {
-        let entries = self.entries().unwrap_or_else(|_| fallback_entries());
+        let entries = self.entries().unwrap_or_else(|_| self.fallback_entries());
         // Not in the list any more, but maybe only for a moment.
         let e = entries.iter().find(|e| e.wifi.ssid == ssid).or_else(|| seen.0.get(ssid).map(|(_, e)| e))?;
         let save = |xml: String, replace: bool| unsafe {
@@ -420,10 +453,68 @@ impl Scan {
     }
 }
 
-/// Runs netsh without a window. `None` when it cannot be run at all.
+/// Runs netsh without a window. `None` when it cannot be run at all. A netsh
+/// that never answers must not hold the whole network thread, so it is given
+/// five seconds and then stopped.
 fn netsh(args: &[&str]) -> Option<String> {
-    let out = std::process::Command::new(crate::util::system("netsh.exe")).args(args).creation_flags(CREATE_NO_WINDOW.0).output().ok()?;
-    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+    let mut child = std::process::Command::new(crate::util::system("netsh.exe"))
+        .args(args)
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(25)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let mut bytes = vec![];
+    use std::io::Read;
+    child.stdout.take()?.read_to_end(&mut bytes).ok()?;
+    Some(decode_console(&bytes))
+}
+/// netsh writes in the console code page, not UTF-8, so a network name with
+/// letters outside plain English would otherwise come out broken.
+fn decode_console(bytes: &[u8]) -> String {
+    if bytes.is_empty() {
+        return String::new();
+    }
+    unsafe {
+        let n = MultiByteToWideChar(CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, None);
+        if n <= 0 {
+            return String::from_utf8_lossy(bytes).into_owned();
+        }
+        let mut wide = vec![0u16; n as usize];
+        let n = MultiByteToWideChar(CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, Some(&mut wide));
+        if n <= 0 {
+            return String::from_utf8_lossy(bytes).into_owned();
+        }
+        String::from_utf16_lossy(&wide[..n as usize])
+    }
+}
+/// The network in use, asked of Windows itself: name, profile, signal. This
+/// answers with location off, where the nearby list does not.
+fn connected_now() -> Option<(String, String, u32)> {
+    let p = NetworkInformation::GetInternetConnectionProfile().ok()?;
+    if !p.IsWlanConnectionProfile().unwrap_or(false) {
+        return None;
+    }
+    let profile = p.ProfileName().map(|s| s.to_string()).unwrap_or_default();
+    let ssid = p.WlanConnectionProfileDetails().and_then(|d| d.GetConnectedSsid()).map(|s| s.to_string()).unwrap_or_default();
+    let ssid = if ssid.is_empty() { profile.clone() } else { ssid };
+    if ssid.is_empty() {
+        return None;
+    }
+    let bars = p.GetSignalBars().and_then(|b| b.Value()).unwrap_or(4).min(4);
+    Some((ssid, profile, bars as u32 * 25))
 }
 fn netsh_connect(profile: &str, ssid: &str) -> bool {
     netsh(&["wlan", "connect", &format!("name={profile}"), &format!("ssid={ssid}")]).is_some_and(|t| t.to_lowercase().contains("success"))
@@ -542,6 +633,17 @@ fn parse_networks(text: &str, profiles: &[String], current: Option<&(String, Str
         }
     }
     flush(&mut out, &ssid, &auth, &encryption, signal);
+    // Saved networks show even when the nearby list was refused: joining one
+    // again is most of what the page is for. Signal 0 means not seen nearby.
+    for name in profiles {
+        if !out.iter().any(|o| &o.wifi.ssid == name) {
+            out.push(Entry {
+                wifi: Wifi { ssid: name.clone(), signal: 0, secure: true, known: true, connected: false, profile: name.clone() },
+                auth: DOT11_AUTH_ALGO_RSNA_PSK,
+                cipher: DOT11_CIPHER_ALGO_CCMP,
+            });
+        }
+    }
     if let Some((name, profile, sig)) = current {
         match out.iter_mut().find(|o| &o.wifi.ssid == name) {
             Some(o) => {
@@ -561,13 +663,6 @@ fn parse_networks(text: &str, profiles: &[String], current: Option<&(String, Str
     }
     out
 }
-fn fallback_entries() -> Vec<Entry> {
-    let profiles = netsh(&["wlan", "show", "profiles"]).map_or(vec![], |t| parse_profiles(&t));
-    let current = netsh(&["wlan", "show", "interfaces"]).and_then(|t| parse_current(&t));
-    let text = netsh(&["wlan", "show", "networks", "mode=bssid"]).unwrap_or_default();
-    parse_networks(&text, &profiles, current.as_ref())
-}
-
 fn profile_for(ssid: &str, password: &str, auth: DOT11_AUTH_ALGORITHM, cipher: DOT11_CIPHER_ALGORITHM) -> Option<String> {
     let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
     let enc = if cipher == DOT11_CIPHER_ALGO_TKIP { "TKIP" } else { "AES" };
@@ -1043,6 +1138,16 @@ mod tests {
         assert_eq!(list[2].auth, DOT11_AUTH_ALGO_WPA3_SAE);
         // Nothing visible and nothing connected stays empty, so the panel can say so plainly.
         assert!(parse_networks("There are 0 networks currently visible.", &[], None).is_empty());
+        // The nearby list refused, as Windows 11 does with location off: the
+        // saved networks and the one in use still show, so they can be joined.
+        let denied = "Network shell commands need location permission to access WLAN information.\nAccess is denied.";
+        let list = parse_networks(denied, &profiles, current.as_ref());
+        let got: Vec<_> = list.iter().map(|e| (e.wifi.ssid.as_str(), e.wifi.known, e.wifi.connected)).collect();
+        assert_eq!(got, [("Home Net", true, true), ("Old Place", true, false)]);
+        // And with nothing saved, the one in use alone still shows.
+        let list = parse_networks(denied, &[], current.as_ref());
+        assert_eq!(list.len(), 1);
+        assert!(list[0].wifi.connected);
         assert!(parse_current("    State                  : disconnected\n").is_none());
     }
     #[test]
