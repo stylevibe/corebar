@@ -573,6 +573,7 @@ impl App {
             quit: false,
         };
         a.tidy();
+        a.watch(None);
         if a.st.stash.forget_codes() {
             a.unsaved.stash = true;
             a.after(Tick::Save, 1000);
@@ -2851,7 +2852,7 @@ impl App {
     fn watch(&mut self, panel: Option<&What>) {
         let main = matches!(panel, Some(What::Quick(Quick::Main)));
         let has = |t| main && self.st.cfg.quick.tiles.contains(&t);
-        let microphones = has(Tile::Microphones);
+        let microphones = has(Tile::Microphones) || self.st.cfg.status.shows(smooth_core::config::Symbol::Microphone);
         let net = net::Watch { hotspot: has(Tile::Hotspot), vpn: has(Tile::Vpn) || matches!(panel, Some(What::Quick(Quick::Vpn))) };
         if std::mem::replace(&mut self.microphones, microphones) != microphones {
             let _ = self.to.audio.send(audio::Cmd::WatchMicrophones(microphones));
