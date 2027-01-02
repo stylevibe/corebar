@@ -1084,3 +1084,5 @@ Repeat off = Repeat off
 Repeat playlist = Repeat playlist
 Repeat this song = Repeat this song
 Timer: 1h 30m or 90m = Timer: 1h 30m or 90m
+Bluetooth battery percentage = Bluetooth battery percentage
+Small percentage beside the headphone icon, like the laptop battery = Small percentage beside the headphone icon, like the laptop battery

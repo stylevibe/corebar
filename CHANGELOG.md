@@ -5,6 +5,7 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.8.3
 
+- Bluetooth battery percentage can now show in small writing beside the headphone icon on the bar, like the laptop battery. Turn it on or off in Settings; hovering still shows the device name and percentage.
 - The music player now has shuffle and repeat buttons where the player offers them. Repeat goes round: off, repeat playlist, repeat this song. The timer box now shows the format, like 1h 30m or 90m.
 - The screensaver no longer comes over a video. While anything plays or an app is full screen it stays away, however long the mouse rests, and after the video ends it waits its minutes from then.
 - Lock screen themes are now their own part of the Wallpaper and lock screen page: real photographs first, tap one to set the lock screen. No code-drawn designs there.

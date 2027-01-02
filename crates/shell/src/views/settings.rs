@@ -467,6 +467,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "status.hidden",
             "status.battery_percent",
             "status.devices",
+            "status.device_percent",
             "status.keyboard",
             "status.keyboard_pill",
             "pill.at",
@@ -994,6 +995,7 @@ fn islands(l: &mut List) {
     }
     if st.net.bluetooth.is_some() {
         l.toggle(tr("Bluetooth device batteries"), tr("A small ring shows each battery"), cfg.status.devices, |c| c.status.devices ^= true);
+        l.toggle(tr("Bluetooth battery percentage"), tr("Small percentage beside the headphone icon, like the laptop battery"), cfg.status.device_percent, |c| c.status.device_percent ^= true);
     }
     if !super::bar::opens_quick(st) {
         l.note(tr("Right-click the bar to open the quick settings."));
