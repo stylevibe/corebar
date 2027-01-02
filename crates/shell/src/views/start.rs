@@ -25,6 +25,9 @@ const HEADING: f32 = 34.0;
 const FILE: f32 = 48.0;
 /// All apps as a list: a letter, and an app or a folder.
 const LETTER: f32 = 30.0;
+/// All apps as a grid: the letter heading above each section, and the space before the next one.
+const SECTION: f32 = 36.0;
+const SECTION_GAP: f32 = 10.0;
 const APP: f32 = 42.0;
 const AZ: &str = "A–Z";
 
@@ -54,6 +57,15 @@ fn rows(st: &State) -> Vec<Row> {
     let apps: Vec<(&str, &str)> = listed(st).iter().map(|a| (a.name.as_str(), if st.cfg.search.folders { a.folder.as_str() } else { "" })).collect();
     applist::rows(&apps, &st.open_folders)
 }
+/// All apps as a grid, under their letter headings.
+fn sections(st: &State) -> Vec<(char, Vec<usize>)> {
+    let names: Vec<&str> = listed(st).iter().map(|a| a.name.as_str()).collect();
+    applist::sections(&names)
+}
+/// How tall one letter section of the grid is, heading and space before it included.
+fn section_height(st: &State, at: usize, apps: usize) -> f32 {
+    (if at > 0 { SECTION_GAP } else { 0.0 }) + SECTION + apps.div_ceil(cols(st, false)) as f32 * TILE
+}
 fn row_height(r: &Row) -> f32 {
     if matches!(r, Row::Letter(_)) {
         LETTER
@@ -65,7 +77,17 @@ fn row_height(r: &Row) -> f32 {
 pub fn letters(st: &State) -> Vec<(char, f32)> {
     let mut y = pins_height(st, usize::MAX) + files_height(st) + HEADING;
     match st.cfg.search.apps_as {
-        AppsAs::Grid => applist::letters(listed(st).iter().map(|a| a.name.as_str())).into_iter().map(|(l, i)| (l, y + (i / cols(st, false)) as f32 * TILE)).collect(),
+        AppsAs::Grid => {
+            let mut out = vec![];
+            for (at, (l, apps)) in sections(st).into_iter().enumerate() {
+                if at > 0 {
+                    y += SECTION_GAP;
+                }
+                out.push((l, y));
+                y += SECTION + apps.len().div_ceil(cols(st, false)) as f32 * TILE;
+            }
+            out
+        }
         AppsAs::List => {
             let mut out = vec![];
             for r in rows(st) {
@@ -99,7 +121,7 @@ fn files_height(st: &State) -> f32 {
 fn list_height(st: &State) -> f32 {
     let apps = match st.cfg.search.apps_as {
         _ if listed(st).is_empty() => 0.0,
-        AppsAs::Grid => HEADING + listed(st).len().div_ceil(cols(st, false)) as f32 * TILE,
+        AppsAs::Grid => HEADING + sections(st).iter().enumerate().map(|(at, (_, apps))| section_height(st, at, apps.len())).sum::<f32>(),
         AppsAs::List => HEADING + rows(st).iter().map(row_height).sum::<f32>(),
     };
     pins_height(st, usize::MAX) + files_height(st) + apps
@@ -107,7 +129,7 @@ fn list_height(st: &State) -> f32 {
 /// The first rows of pins, the recent files, and enough of all apps to see that there is more below.
 fn shown_height(st: &State) -> f32 {
     let (_, pins, apps) = shape(st);
-    pins_height(st, pins) + files_height(st) + if listed(st).is_empty() { 0.0 } else { HEADING + apps * TILE }
+    pins_height(st, pins) + files_height(st) + if listed(st).is_empty() { 0.0 } else { HEADING + if st.cfg.search.apps_as == AppsAs::Grid { SECTION } else { 0.0 } + apps * TILE }
 }
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
@@ -382,12 +404,22 @@ pub fn body(ui: &mut Ui) {
         return list(ui, a);
     }
     let cols = cols(st, false);
-    for row in listed(st).chunks(cols) {
-        for (app, r) in row.iter().zip(a.cut_top(TILE).columns(cols, 0.0)) {
-            let q = r.inset(4.0, 3.0);
-            ui.spot(q, &app.name, 16.0, Act::Launch(app.id.clone())).alt = Act::Open(What::Menu(Menu::StartApp(app.id.clone())));
-            app_icon(ui, tile_icon(q), &app.id);
-            tile_name(ui, r, &app.name);
+    let all = listed(st);
+    for (at, (letter, apps)) in sections(st).into_iter().enumerate() {
+        if at > 0 {
+            a.cut_top(SECTION_GAP);
+        }
+        let head = a.cut_top(SECTION).inset(6.0, 0.0);
+        ui.spot(rect(head.x, head.y, 36.0, head.h), &letter.to_string(), 9.0, Act::Open(What::Menu(Menu::Letters))).detail = tr("Go to a letter").into();
+        ui.text(&letter.to_string(), head, 15.0, 700, c.dim);
+        for row in apps.chunks(cols) {
+            for (i, r) in row.iter().zip(a.cut_top(TILE).columns(cols, 0.0)) {
+                let app = all[*i];
+                let q = r.inset(4.0, 3.0);
+                ui.spot(q, &app.name, 16.0, Act::Launch(app.id.clone())).alt = Act::Open(What::Menu(Menu::StartApp(app.id.clone())));
+                app_icon(ui, tile_icon(q), &app.id);
+                tile_name(ui, r, &app.name);
+            }
         }
     }
 }
@@ -530,7 +562,11 @@ mod tests {
         let mut st = state(Config::default());
         st.apps = ["Alpha", "Beta", "Bravo", "Calc", "Delta", "Echo", "Fax", "Golf"].map(|n| smooth_platform::apps::App { id: n.into(), name: n.into(), ..Default::default() }).into();
         let top = pins_height(&st, usize::MAX) + HEADING;
-        assert_eq!(letters(&st).iter().find(|l| l.0 == 'G'), Some(&('G', top + TILE)));
+        // Grid: a heading and a row of tiles per letter, a space before each heading after the first.
+        assert_eq!(letters(&st)[0], ('A', top));
+        assert_eq!(letters(&st)[1], ('B', top + SECTION + TILE + SECTION_GAP));
+        assert_eq!(letters(&st).iter().find(|l| l.0 == 'G'), Some(&('G', top + 6.0 * (SECTION + TILE + SECTION_GAP))));
+        assert_eq!(list_height(&st), top + 7.0 * (SECTION + TILE) + 6.0 * SECTION_GAP);
         st.cfg.search.apps_as = AppsAs::List;
         assert_eq!(letters(&st)[1], ('B', top + LETTER + APP));
         assert_eq!(list_height(&st), top + 7.0 * LETTER + 8.0 * APP);

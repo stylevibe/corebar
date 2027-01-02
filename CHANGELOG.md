@@ -5,6 +5,9 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.8.3
 
+- Lock screen themes are now their own part of the Wallpaper and lock screen page: real photographs first, tap one to set the lock screen. No code-drawn designs there.
+- Previous wallpapers shows only wallpapers you have actually used, newest first, so switching back is one tap. Pictures and Downloads are no longer imported.
+- All apps in Start are now under letter headings in the grid too: A and its apps, then a space, then B and its apps, and so on, so an app is easy to find.
 - Wi-Fi page fixed for location off: saved networks and the one in use now always show and can be joined, with no location access. Windows 11 will not show nearby networks to any app without location, so All networks below opens the Windows Wi-Fi list for the rest.
 
 ## 0.8.2

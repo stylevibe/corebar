@@ -131,10 +131,12 @@ pub fn set(path: &str, x: i32, y: i32) -> bool {
                 let _ = d.SetWallpaper(&m, &HSTRING::from(path));
             }
             if shows(&d) {
+                remember(path);
                 return true;
             }
             let _ = d.SetWallpaper(PCWSTR::null(), &HSTRING::from(path));
             if shows(&d) {
+                remember(path);
                 return true;
             }
         }
@@ -142,63 +144,76 @@ pub fn set(path: &str, x: i32, y: i32) -> bool {
     // The old way: one picture for every screen, written down and told to everyone at once.
     let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
     let done = unsafe { SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, Some(wide.as_ptr() as *mut _), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) };
-    done.is_ok() && desktop().is_ok_and(|d| shows(&d))
+    let ok = done.is_ok() && desktop().is_ok_and(|d| shows(&d));
+    if ok {
+        remember(path);
+    }
+    ok
 }
 
-/// Pictures to choose from: the one on the desktop now first, then the ones CORE Bar set
-/// before (newest first, so the last wallpaper is one tap away), then Pictures, then the
-/// ones that come with Windows.
+/// Wallpapers actually used before, newest first: the one on the desktop now, then the
+/// history CORE Bar keeps of wallpapers that were really set (by CORE Bar, or seen on the
+/// desktop after a change in Windows). Nothing is imported from Pictures, Downloads or the
+/// folders Windows came with: a picture the user never used as a wallpaper never shows here.
 pub fn choices(max: usize) -> Vec<String> {
+    let current = match current(0, 0) {
+        Picture::File(f) if !f.to_lowercase().ends_with("transcodedwallpaper") => Some(f),
+        _ => None,
+    };
+    if let Some(f) = &current {
+        remember(f);
+    }
     let mut out: Vec<String> = vec![];
-    let push = |out: &mut Vec<String>, p: std::path::PathBuf| {
-        let p = p.to_string_lossy().into_owned();
-        if !out.iter().any(|x| x.eq_ignore_ascii_case(&p)) {
+    let mut push = |p: String| {
+        if std::path::Path::new(&p).is_file() && !out.iter().any(|x| x.eq_ignore_ascii_case(&p)) {
             out.push(p);
         }
     };
-    if let Picture::File(f) = current(0, 0) {
-        push(&mut out, f.into());
+    if let Some(f) = current {
+        push(f);
     }
+    for p in history() {
+        push(p);
+    }
+    // Wallpapers CORE Bar set before the history file existed live in its designs folder.
     let picture = |p: &std::path::Path| p.extension().is_some_and(|e| ["jpg", "jpeg", "png", "bmp", "webp", "jxl"].contains(&e.to_string_lossy().to_lowercase().as_str()));
-    // What CORE Bar set before, newest first: switching back needs no trip to the files.
     let mut mine: Vec<_> = std::fs::read_dir(crate::util::data_dir().join("designs")).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| picture(p)).collect();
     mine.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).and_then(|m| m.modified()).ok()));
     for p in mine {
-        push(&mut out, p);
-    }
-    let mut dirs = vec![];
-    if let Some(h) = std::env::var_os("USERPROFILE") {
-        let h = std::path::Path::new(&h);
-        dirs.push(h.join(r"Pictures\Wallpapers"));
-        dirs.push(h.join("Pictures"));
-    }
-    if let Some(a) = std::env::var_os("APPDATA") {
-        dirs.push(std::path::Path::new(&a).join(r"Microsoft\Windows\Themes"));
-    }
-    if let Some(w) = std::env::var_os("WINDIR") {
-        dirs.push(std::path::Path::new(&w).join(r"Web\Wallpaper"));
-        dirs.push(std::path::Path::new(&w).join(r"Web\Screen"));
-    }
-    for d in dirs {
-        // One level down too: Windows keeps its pictures in named folders.
-        let mut found = vec![];
-        let mut walk = vec![(d, 0)];
-        while let Some((d, depth)) = walk.pop() {
-            for f in std::fs::read_dir(&d).into_iter().flatten().flatten() {
-                let p = f.path();
-                if p.is_dir() && depth < 2 {
-                    walk.push((p, depth + 1));
-                } else if picture(&p) {
-                    found.push(p);
-                }
-            }
-        }
-        found.sort();
-        for p in found {
-            push(&mut out, p);
-        }
+        push(p.to_string_lossy().into_owned());
     }
     out.truncate(max);
+    out
+}
+
+fn history_file() -> std::path::PathBuf {
+    crate::util::data_dir().join("wallpaper-history.txt")
+}
+fn history() -> Vec<String> {
+    std::fs::read_to_string(history_file()).map(|t| t.lines().map(str::to_string).filter(|l| !l.is_empty()).collect()).unwrap_or_default()
+}
+/// Put a wallpaper that was really set at the front of the history, once, newest first.
+/// Changing wallpaper three or four times leaves all of them here to switch back to.
+pub fn remember(path: &str) {
+    if path.is_empty() || path.to_lowercase().ends_with("transcodedwallpaper") || !std::path::Path::new(path).is_file() {
+        return;
+    }
+    let kept = history_order(path, &history());
+    let file = history_file();
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(file, kept.join("\n"));
+}
+/// The history with `path` first and no repeats, keeping the newest two dozen.
+fn history_order(path: &str, old: &[String]) -> Vec<String> {
+    let mut out = vec![path.to_string()];
+    for p in old {
+        if !out.iter().any(|x| x.eq_ignore_ascii_case(p)) {
+            out.push(p.clone());
+        }
+    }
+    out.truncate(24);
     out
 }
 
@@ -217,6 +232,14 @@ pub fn lock_screen(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_keeps_every_wallpaper_used_once_newest_first() {
+        let old = vec![r"C:\a.jpg".to_string(), r"C:\b.jpg".to_string(), r"C:\c.jpg".to_string()];
+        assert_eq!(history_order(r"C:\d.jpg", &old), vec![r"C:\d.jpg", r"C:\a.jpg", r"C:\b.jpg", r"C:\c.jpg"]);
+        // Switching back moves it to the front instead of repeating it.
+        assert_eq!(history_order(r"c:\B.JPG", &old), vec![r"c:\B.JPG", r"C:\a.jpg", r"C:\c.jpg"]);
+    }
 
     #[test]
     fn a_point_belongs_to_one_screen() {

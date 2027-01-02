@@ -255,7 +255,7 @@ impl List<'_, '_, '_> {
         }
     }
     /// The designs as little pictures to choose from, three in a row. `mode`: 0 wallpaper,
-    /// 1 lock screen, 2 the whole theme. The user's own design comes first.
+    /// 1 lock screen, 2 the whole theme. Lock screen and theme are photographs only.
     fn designs(&mut self, mode: u8) {
         if self.find.is_some() {
             return;
@@ -267,7 +267,12 @@ impl List<'_, '_, '_> {
             CustomPattern::Waves => "waves",
             CustomPattern::Plain => "plain",
         };
-        let mut all: Vec<(String, &'static str, Act)> = vec![(format!("design:custom:{}:{pattern}", cfg.custom_colour), tr("My design"), Act::CustomDesign(mode))];
+        // Lock screen and theme choices are real photographs only. The user's own code-drawn
+        // design is offered for the wallpaper alone, where Create your own lives.
+        let mut all: Vec<(String, &'static str, Act)> = vec![];
+        if mode == 0 {
+            all.push((format!("design:custom:{}:{pattern}", cfg.custom_colour), tr("My design"), Act::CustomDesign(mode)));
+        }
         for (which, photo) in smooth_core::photos::PHOTOS.iter().enumerate() {
             all.push((format!("photo:{which}"), tr(photo.name), Act::Design(which as u8, mode)));
         }
@@ -287,15 +292,15 @@ impl List<'_, '_, '_> {
             }
         }
     }
-    /// Pictures already on this PC: the current wallpaper first, then the ones set before
-    /// and the ones Windows came with. Tap one to switch back, no trip to the files.
-    fn on_this_pc(&mut self) {
+    /// Only wallpapers actually used before: the current one first, then the earlier ones.
+    /// Nothing is imported from Pictures, Downloads or the Windows folders.
+    fn previous_wallpapers(&mut self) {
         if self.find.is_some() {
             return;
         }
         let all = self.ui.st.wallpapers.clone();
         if all.is_empty() {
-            self.note(tr("Looking for pictures on this PC..."));
+            self.note(tr("Looking for your previous wallpapers..."));
             return;
         }
         for row in all.chunks(3) {
@@ -729,13 +734,13 @@ fn look(l: &mut List) {
 
 /// Wallpaper, lock screen and themes in one place, on their own page.
 fn wallpaper_page(l: &mut List) {
-    l.section(tr("On this PC"));
-    l.note(tr("Your wallpaper now, the ones you used before, and the ones Windows came with. Tap one to switch back."));
+    l.section(tr("Previous wallpapers"));
+    l.note(tr("Only wallpapers you have actually used, newest first. Tap one to switch back. Nothing is taken from your Pictures or Downloads."));
     if l.ui.st.wallpapers.len() > 1 {
         let previous = l.ui.st.wallpapers[1].clone();
         l.button(tr("Previous wallpaper"), tr("Go back to the one before this"), tr("Switch"), Act::Wallpaper(previous));
     }
-    l.on_this_pc();
+    l.previous_wallpapers();
     l.section(tr("Themes"));
     l.note(tr("Real photographs from Unsplash. One tap sets the wallpaper and the bar colours together."));
     l.designs(2);
@@ -744,11 +749,10 @@ fn wallpaper_page(l: &mut List) {
     custom_design(l);
     l.button(tr("Select wallpaper from your files"), tr("A picture from this PC"), tr("Choose"), Act::ChoosePicture(false));
     l.designs(0);
-    l.button(tr("More wallpapers"), tr("Pictures from this PC and from Windows"), tr("Open"), Act::Toggle(What::Widget(Island::Wallpaper)));
-    l.section(tr("Lock screen"));
-    l.note(tr("The picture Windows shows before you sign in. Real photographs from Unsplash, tap one to set it."));
-    l.button(tr("Select lock screen picture from your files"), tr("A picture from this PC"), tr("Choose"), Act::ChoosePicture(true));
+    l.section(tr("Lock screen themes"));
+    l.note(tr("The picture Windows shows before you sign in. Real photographs from Unsplash, tap one to set it as your lock screen."));
     l.designs(1);
+    l.button(tr("Select lock screen picture from your files"), tr("A picture from this PC"), tr("Choose"), Act::ChoosePicture(true));
     l.button(tr("Windows lock screen settings"), "", tr("Open"), Act::Url("ms-settings:lockscreen".into()));
 }
 
