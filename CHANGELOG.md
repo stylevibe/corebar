@@ -3,6 +3,10 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.4
+
+- Wi-Fi list cleaned up: only available networks and the one in use show. Saved networks that are not nearby no longer clutter the list. Windows 11 still will not give nearby networks to any desktop app without location access, so All networks opens the Windows Wi-Fi list for those.
+
 ## 0.8.3
 
 - Bluetooth battery percentage can now show in small writing beside the headphone icon on the bar, like the laptop battery. Turn it on or off in Settings; hovering still shows the device name and percentage.
