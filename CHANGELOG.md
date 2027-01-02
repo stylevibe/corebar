@@ -3,6 +3,10 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.5
+
+- Microphone button on the bar now really mutes and unmutes. It was only watching the microphones when the quick settings tile was open, so the click did nothing and the yellow listening icon stayed. Now the icon turns to muted when muted, and back when unmuted.
+
 ## 0.8.4
 
 - Wi-Fi list cleaned up: only available networks and the one in use show. Saved networks that are not nearby no longer clutter the list. Windows 11 still will not give nearby networks to any desktop app without location access, so All networks opens the Windows Wi-Fi list for those.
