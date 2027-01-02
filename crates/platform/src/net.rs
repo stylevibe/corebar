@@ -1132,7 +1132,7 @@ mod tests {
         let current = parse_current("    Name                   : Wi-Fi\n    SSID                   : Home Net\n    BSSID                  : aa:bb:cc:dd:ee:ff\n    State                  : connected\n    Signal                 : 88%\n    Profile                : Home Net\n");
         let list = parse_networks(text, &profiles, current.as_ref());
         let got: Vec<_> = list.iter().map(|e| (e.wifi.ssid.as_str(), e.wifi.signal, e.wifi.secure, e.wifi.known, e.wifi.connected)).collect();
-        assert_eq!(got, [("Home Net", 88, true, true, true), ("Cafe: Guest", 60, false, false, false), ("Office", 70, true, false, false)]);
+        assert_eq!(got, [("Home Net", 88, true, true, true), ("Cafe: Guest", 60, false, false, false), ("Office", 70, true, false, false), ("Old Place", 0, true, true, false)]);
         assert_eq!(list[0].auth, DOT11_AUTH_ALGO_RSNA_PSK);
         assert_eq!(list[1].auth, DOT11_AUTH_ALGO_80211_OPEN);
         assert_eq!(list[2].auth, DOT11_AUTH_ALGO_WPA3_SAE);
