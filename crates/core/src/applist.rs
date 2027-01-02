@@ -60,6 +60,22 @@ pub fn rows(apps: &[(&str, &str)], open: &BTreeSet<String>) -> Vec<Row> {
     out
 }
 
+/// All apps as a grid under letter headings: A and its apps, then B and its apps, and so on.
+/// Each section holds the places of its apps in the list that was given, in name order.
+pub fn sections(names: &[&str]) -> Vec<(char, Vec<usize>)> {
+    let mut order: Vec<usize> = (0..names.len()).collect();
+    order.sort_by_cached_key(|&i| (letter(names[i]).0, key(names[i]), i));
+    let mut out: Vec<(char, Vec<usize>)> = vec![];
+    for i in order {
+        let l = letter(names[i]).1;
+        match out.last_mut() {
+            Some((last, apps)) if *last == l => apps.push(i),
+            _ => out.push((l, vec![i])),
+        }
+    }
+    out
+}
+
 /// The letters names begin with, each once and with the place of its first name.
 pub fn letters<'a>(names: impl Iterator<Item = &'a str>) -> Vec<(char, usize)> {
     let mut out: Vec<(char, usize)> = vec![];
@@ -103,6 +119,12 @@ mod tests {
         assert_eq!(show(&apps, &[]), closed);
         assert_eq!(show(&apps, &["Visual Studio"])[6..9], ["v Visual Studio 2", "  Blend", "  Debuggable Package Manager"]);
         assert!(show(&[], &[]).is_empty());
+    }
+    #[test]
+    fn sections_under_letters() {
+        let names = ["Word", "7-Zip", "ÁNYK", "apple", "Blend", "微信", "banana"];
+        assert_eq!(sections(&names), [('#', vec![1]), ('A', vec![2, 3]), ('B', vec![6, 4]), ('W', vec![0]), ('…', vec![5])]);
+        assert!(sections(&[]).is_empty());
     }
     #[test]
     fn other_writing() {

@@ -662,7 +662,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.sized(st.keyboard.sign.unwrap_or(&l.short), widest.unwrap_or(""), 12.5, 600, c.dim);
                 });
             }
-            let rings = if st.cfg.status.devices { rings(&st.net.devices) } else { vec![] };
+            let rings = if st.cfg.status.devices || st.cfg.status.device_percent { rings(&st.net.devices) } else { vec![] };
             if !rings.is_empty() {
                 let words: Vec<_> = rings.iter().map(|(d, v)| format!("{} {}", d.name, smooth_core::i18n::percent(*v))).collect();
                 chunk(f, "Bluetooth", words.join(comma()), Some(words.join(" · ")), Act::Toggle(What::Quick(Quick::Bluetooth)), &mut |f| {
@@ -673,6 +673,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                             ui.p.ring(r.cx(), r.cy(), 9.0, 2.0, *v as f32 / 100.0, col, c.track);
                             ui.p.icon(device_glyph(d.kind), r, 9.0, col);
                         });
+                        if st.cfg.status.device_percent {
+                            f.step(3.0);
+                            let says = smooth_core::i18n::percent(*v);
+                            f.sized(&says, &percent(1.0), 11.5, 400, device_color(*v, &c));
+                        }
                     }
                 });
             }

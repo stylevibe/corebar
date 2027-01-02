@@ -350,6 +350,10 @@ pub struct App {
     visible: bool,
     /// How often the computer was measured since the numbers came into view.
     looks: u32,
+    /// When something was last playing or full screen. The screensaver waits its minutes
+    /// from then too, not only from the last touch of mouse or keys: a film that just
+    /// ended must not be followed at once by the clock.
+    last_watching: Option<Instant>,
     /// The player whose sound moves the bars.
     listening: Option<String>,
     /// Whether the volume of single programs can be seen.
@@ -533,6 +537,7 @@ impl App {
             rooms: taskbar::Rooms::now(),
             visible: true,
             looks: 0,
+            last_watching: None,
             listening: None,
             mixing: false,
             songs: HashMap::new(),
@@ -892,6 +897,17 @@ impl App {
         }
     }
 
+    /// Is something being watched or heard: a game, a full-screen app on any screen,
+    /// any media session playing, or any program with an active sound session.
+    fn watching(&self) -> bool {
+        self.game
+            || !self.covered.is_empty()
+            || wins::fullscreen(wins::foreground()).is_some()
+            || self.st.track.as_ref().is_some_and(|t| t.playing)
+            || self.st.players.iter().any(|p| p.playing)
+            || audio::playing()
+    }
+
     fn tick(&mut self, t: Tick) {
         match t {
             Tick::StartGroup => self.arm_start_group(),
@@ -913,16 +929,18 @@ impl App {
                 self.look_at_keyboard();
                 self.screen_time();
                 self.partials();
-                // The idle screen, after the computer is left alone. Not over a game or a playing video.
-                let idle = &self.st.cfg.idle;
-                if idle.on
-                    && idle.minutes > 0
-                    && self.visible
-                    && !self.game
-                    && self.panel().is_none()
-                    && !self.st.track.as_ref().is_some_and(|t| t.playing)
-                    && util::idle_seconds() >= idle.minutes * 60
-                {
+                // The idle screen, after the computer is left alone. Never over a game, a
+                // full-screen app or anything playing, however long the mouse has rested:
+                // watching a video is not being away. Any player counts, not only the one
+                // the pill follows, and a player with no media controls is caught by its
+                // sound session. Afterwards the minutes run from when it stopped, too.
+                let idle = self.st.cfg.idle.clone();
+                let watching = idle.on && self.watching();
+                if watching {
+                    self.last_watching = Some(Instant::now());
+                }
+                let since_watching = self.last_watching.map(|t| t.elapsed().as_secs());
+                if screensaver_due(idle.on, idle.minutes, self.visible, self.panel().is_none(), watching, util::idle_seconds(), since_watching) {
                     self.st.idle_at = Some(Instant::now());
                     self.open(What::Idle, None, None);
                 }
@@ -1404,7 +1422,7 @@ impl App {
     }
     /// The rings for batteries hear at once who comes and goes. What is left in them is read now and then, while they are seen.
     fn look_at_devices(&mut self) {
-        let on = self.st.cfg.status.devices && self.visible;
+        let on = (self.st.cfg.status.devices || self.st.cfg.status.device_percent) && self.visible;
         if on != self.devices.watched {
             (self.devices.watched, self.devices.next) = (on, Instant::now());
             let _ = self.to.net.send(net::Cmd::WatchDevices(on));
@@ -1574,6 +1592,9 @@ impl App {
             }
         }
         st.silent = t.as_ref().filter(|t| !t.playing).map(|_| st.silent.unwrap_or_else(Instant::now));
+        if t.as_ref().is_some_and(|t| t.playing) {
+            self.last_watching = Some(Instant::now());
+        }
         st.track = t;
         self.dirty |= topic::MEDIA;
         self.lyrics();
@@ -1587,6 +1608,9 @@ impl App {
         match m {
             Msg::Key(k) => self.key(k),
             Msg::Players(players) => {
+                if players.iter().any(|p| p.playing) {
+                    self.last_watching = Some(Instant::now());
+                }
                 st.players = players;
                 self.dirty |= topic::PLAYERS;
             }
@@ -2576,6 +2600,9 @@ impl App {
             } else {
                 self.after(Tick::Look, 400);
             }
+        }
+        if self.game || !covered.is_empty() || wins::fullscreen(front).is_some() {
+            self.last_watching = Some(Instant::now());
         }
         let moved = std::mem::replace(&mut self.covered, covered) != self.covered;
         if self.game || changed || moved {
@@ -3830,6 +3857,14 @@ fn in_sight<'a>(wins: &'a [wins::Win], behind: &'a [isize]) -> impl Iterator<Ite
     wins.iter().filter(|w| !w.minimized && !behind.contains(&w.hwnd) && !wins::elsewhere(w.hwnd))
 }
 
+/// May the screensaver come now? Only when it is on, the bar is there, no panel is open,
+/// nothing is playing or full screen, and both the mouse and keys and whatever was last
+/// watched have been quiet for the whole wait. `since_watching` is `None` when nothing
+/// has been watched since the start, which counts as quiet for ever.
+fn screensaver_due(on: bool, minutes: u32, visible: bool, no_panel: bool, watching: bool, idle_seconds: u32, since_watching: Option<u64>) -> bool {
+    on && minutes > 0 && visible && no_panel && !watching && idle_seconds >= minutes * 60 && since_watching.is_none_or(|s| s >= minutes as u64 * 60)
+}
+
 fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BANDS]) -> Option<[f32; os::audio::BANDS]> {
     (listening && playing).then_some(incoming)
 }
@@ -3896,6 +3931,21 @@ mod tests {
     fn a_game_has_only_the_screens_it_covers() {
         assert!(taken(&[1], 1) && !taken(&[1], 2));
         assert!(taken(&[], 1) && taken(&[], 2));
+    }
+    #[test]
+    fn screensaver_never_comes_over_a_video() {
+        // Mouse rested for an hour, but something plays or is full screen: never.
+        assert!(!screensaver_due(true, 5, true, true, true, 3600, Some(0)));
+        // The film just ended: the five minutes run from then, not from the last touch.
+        assert!(!screensaver_due(true, 5, true, true, false, 3600, Some(60)));
+        assert!(screensaver_due(true, 5, true, true, false, 3600, Some(300)));
+        // Nothing ever watched, simply left alone.
+        assert!(screensaver_due(true, 5, true, true, false, 300, None));
+        assert!(!screensaver_due(true, 5, true, true, false, 299, None));
+        // Off, a panel open, or the bar stepped aside.
+        assert!(!screensaver_due(false, 5, true, true, false, 3600, None));
+        assert!(!screensaver_due(true, 5, true, false, false, 3600, None));
+        assert!(!screensaver_due(true, 5, false, true, false, 3600, None));
     }
     #[test]
     fn stale_levels_after_pause_are_ignored() {

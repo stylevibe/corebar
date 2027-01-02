@@ -3,6 +3,16 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.3
+
+- Bluetooth battery percentage can now show in small writing beside the headphone icon on the bar, like the laptop battery. Turn it on or off in Settings; hovering still shows the device name and percentage.
+- The music player now has shuffle and repeat buttons where the player offers them. Repeat goes round: off, repeat playlist, repeat this song. The timer box now shows the format, like 1h 30m or 90m.
+- The screensaver no longer comes over a video. While anything plays or an app is full screen it stays away, however long the mouse rests, and after the video ends it waits its minutes from then.
+- Lock screen themes are now their own part of the Wallpaper and lock screen page: real photographs first, tap one to set the lock screen. No code-drawn designs there.
+- Previous wallpapers shows only wallpapers you have actually used, newest first, so switching back is one tap. Pictures and Downloads are no longer imported.
+- All apps in Start are now under letter headings in the grid too: A and its apps, then a space, then B and its apps, and so on, so an app is easy to find.
+- Wi-Fi page fixed for location off: saved networks and the one in use now always show and can be joined, with no location access. Windows 11 will not show nearby networks to any app without location, so All networks below opens the Windows Wi-Fi list for the rest.
+
 ## 0.8.2
 
 - Wi-Fi networks now show without allowing location access. If Windows hides the list, CORE Bar asks Windows another way and still shows saved networks and the one in use, and joining works from there too

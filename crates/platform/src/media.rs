@@ -27,9 +27,29 @@ pub struct Track {
     pub can_next: bool,
     pub can_prev: bool,
     pub can_seek: bool,
+    /// Shuffle on or off, where the player offers it.
+    pub shuffle: Option<bool>,
+    /// Repeat off, the whole list, or this one song, where the player offers it.
+    pub repeat: Option<Repeat>,
     /// Its place among all that offer something to play, and how many these are.
     pub source: Option<usize>,
     pub sources: usize,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Repeat {
+    Off,
+    All,
+    One,
+}
+impl Repeat {
+    /// What the next press asks for: off, the whole list, this one song, off again.
+    pub fn next(self) -> Repeat {
+        match self {
+            Repeat::Off => Repeat::All,
+            Repeat::All => Repeat::One,
+            Repeat::One => Repeat::Off,
+        }
+    }
 }
 impl Track {
     pub fn now(&self) -> f64 {
@@ -48,8 +68,8 @@ impl PartialEq for Track {
             (a, b) => a.is_none() && b.is_none(),
         };
         same_cover
-            && (&self.app, &self.title, &self.artist, self.playing, self.duration, self.can_next, self.can_prev, self.can_seek)
-                == (&o.app, &o.title, &o.artist, o.playing, o.duration, o.can_next, o.can_prev, o.can_seek)
+            && (&self.app, &self.title, &self.artist, self.playing, self.duration, self.can_next, self.can_prev, self.can_seek, self.shuffle, self.repeat)
+                == (&o.app, &o.title, &o.artist, o.playing, o.duration, o.can_next, o.can_prev, o.can_seek, o.shuffle, o.repeat)
             && (self.source, self.sources) == (o.source, o.sources)
             && (self.now() - o.now()).abs() < 1.5
     }
@@ -67,6 +87,8 @@ pub enum Cmd {
     Next,
     Prev,
     Seek(f64),
+    Shuffle,
+    Repeat,
     /// Follow the one in this place.
     Source(usize),
     Players,
@@ -303,6 +325,14 @@ fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), all: &[Sessio
         can_next: c.IsNextEnabled()?,
         can_prev: c.IsPreviousEnabled()?,
         can_seek: c.IsPlaybackPositionEnabled()? && end > 0.0,
+        shuffle: c.IsShuffleEnabled().ok().filter(|on| *on).and_then(|_| i.IsShuffleActive().ok()?.Value().ok()),
+        repeat: c.IsRepeatEnabled().ok().filter(|on| *on).and_then(|_| {
+            Some(match i.AutoRepeatMode().ok()?.Value().ok()? {
+                windows::Media::MediaPlaybackAutoRepeatMode::List => Repeat::All,
+                windows::Media::MediaPlaybackAutoRepeatMode::Track => Repeat::One,
+                _ => Repeat::Off,
+            })
+        }),
         source: place(all, s, &name(s), name),
         sources: all.len(),
     })
@@ -397,6 +427,25 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                     Some(Cmd::Next) => s.TrySkipNextAsync().map(|_| ()),
                     Some(Cmd::Prev) => s.TrySkipPreviousAsync().map(|_| ()),
                     Some(Cmd::Seek(t)) => s.TryChangePlaybackPositionAsync((t * TICKS) as i64).map(|_| ()),
+                    Some(Cmd::Shuffle) => s.GetPlaybackInfo().and_then(|i| i.IsShuffleActive()).and_then(|v| v.Value()).and_then(|on| s.TryChangeShuffleActiveAsync(!on)).map(|_| ()),
+                    Some(Cmd::Repeat) => s
+                        .GetPlaybackInfo()
+                        .and_then(|i| i.AutoRepeatMode())
+                        .and_then(|v| v.Value())
+                        .and_then(|mode| {
+                            let now = match mode {
+                                windows::Media::MediaPlaybackAutoRepeatMode::List => Repeat::All,
+                                windows::Media::MediaPlaybackAutoRepeatMode::Track => Repeat::One,
+                                _ => Repeat::Off,
+                            };
+                            let next = match now.next() {
+                                Repeat::Off => windows::Media::MediaPlaybackAutoRepeatMode::None,
+                                Repeat::All => windows::Media::MediaPlaybackAutoRepeatMode::List,
+                                Repeat::One => windows::Media::MediaPlaybackAutoRepeatMode::Track,
+                            };
+                            s.TryChangeAutoRepeatModeAsync(next)
+                        })
+                        .map(|_| ()),
                     _ => Ok(()),
                 };
                 if !(news.song || again || song.0.is_empty()) && song.2.is_none() {
@@ -435,6 +484,12 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn repeat_goes_round() {
+        assert_eq!(Repeat::Off.next(), Repeat::All);
+        assert_eq!(Repeat::All.next(), Repeat::One);
+        assert_eq!(Repeat::One.next(), Repeat::Off);
+    }
     #[test]
     fn a_quiet_player_leaves_the_place_to_another() {
         let player = |app: &str, playing| Player { key: 0, app: app.into(), playing, can_play_pause: true, can_prev: true, can_next: true };
