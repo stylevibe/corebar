@@ -1081,3 +1081,8 @@ Only wallpapers you have actually used, newest first. Tap one to switch back. No
 Looking for your previous wallpapers... = Looking for your previous wallpapers...
 Lock screen themes = Lock screen themes
 The picture Windows shows before you sign in. Real photographs from Unsplash, tap one to set it as your lock screen. = The picture Windows shows before you sign in. Real photographs from Unsplash, tap one to set it as your lock screen.
+Shuffle = Shuffle
+Repeat off = Repeat off
+Repeat playlist = Repeat playlist
+Repeat this song = Repeat this song
+Timer: 1h 30m or 90m = Timer: 1h 30m or 90m

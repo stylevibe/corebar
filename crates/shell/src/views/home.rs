@@ -339,7 +339,28 @@ fn media(ui: &mut Ui, r: Rect) {
     }
     use smooth_platform::media::Cmd;
     transport_keys(ui, keys.cut_left(128.0), t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
-    keys.cut_left(18.0);
+    // Shuffle and repeat, where the player offers them. Lit means on.
+    use smooth_platform::media::Repeat;
+    if let Some(on) = t.shuffle {
+        let b = keys.cut_left(32.0);
+        if on {
+            ui.p.fill(b.center(28.0, 28.0), 14.0, tint.alpha(0.3));
+        }
+        ui.icon_button(b, g::SHUFFLE, tr("Shuffle"), Act::Media(Cmd::Shuffle)).role = Role::Toggle(on);
+    }
+    if let Some(repeat) = t.repeat {
+        let b = keys.cut_left(32.0);
+        if repeat != Repeat::Off {
+            ui.p.fill(b.center(28.0, 28.0), 14.0, tint.alpha(0.3));
+        }
+        let (glyph, label) = match repeat {
+            Repeat::Off => (g::REPEAT, tr("Repeat off")),
+            Repeat::All => (g::REPEAT, tr("Repeat playlist")),
+            Repeat::One => (g::REPEAT_ONE, tr("Repeat this song")),
+        };
+        ui.icon_button(b, glyph, label, Act::Media(Cmd::Repeat)).role = Role::Toggle(repeat != Repeat::Off);
+    }
+    keys.cut_left(10.0);
     loudness(ui, keys, &t.app);
 }
 
@@ -440,7 +461,7 @@ fn timer(ui: &mut Ui, r: Rect) {
     ui.spot(a, tr("Set a timer"), 10.0, Act::Field(Field::Timer)).role = Role::Field;
     ui.icon_button(a.cut_left(24.0).center(28.0, 28.0), g::TIMER, tr("Stopwatch"), Act::Stopwatch).tip = Some(tr("Stopwatch").into());
     a.cut_left(4.0);
-    ui.edit(a, Field::Timer, tr("Timer: 1h 30…"), 13.0);
+    ui.edit(a, Field::Timer, tr("Timer: 1h 30m or 90m"), 13.0);
 }
 
 fn rows(st: &State, t: Tab) -> usize {
@@ -826,6 +847,8 @@ mod tests {
             can_next: false,
             can_prev: false,
             can_seek: false,
+            shuffle: Some(true),
+            repeat: Some(smooth_platform::media::Repeat::All),
             source: Some(0),
             sources: 1,
         });
