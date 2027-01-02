@@ -5,6 +5,7 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.8.3
 
+- The screensaver no longer comes over a video. While anything plays or an app is full screen it stays away, however long the mouse rests, and after the video ends it waits its minutes from then.
 - Lock screen themes are now their own part of the Wallpaper and lock screen page: real photographs first, tap one to set the lock screen. No code-drawn designs there.
 - Previous wallpapers shows only wallpapers you have actually used, newest first, so switching back is one tap. Pictures and Downloads are no longer imported.
 - All apps in Start are now under letter headings in the grid too: A and its apps, then a space, then B and its apps, and so on, so an app is easy to find.

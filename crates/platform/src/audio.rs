@@ -187,6 +187,17 @@ fn controls_of(m: &IAudioSessionManager2) -> Result<Vec<Control>> {
         Ok(out)
     }
 }
+/// Is any other program playing sound right now, on any output? For the screensaver: a video
+/// whose player offers no media controls still has a sound session while it plays, even muted.
+/// Asked once a minute, so it enumerates afresh instead of keeping a watch running.
+pub fn playing() -> bool {
+    let own = std::env::current_exe().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let Ok(e) = enumerator() else { return false };
+    let Ok(all) = (unsafe { e.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) }) else { return false };
+    let count = unsafe { all.GetCount() }.unwrap_or(0);
+    (0..count).filter_map(|i| unsafe { all.Item(i) }.ok()).any(|d| sessions(&d).iter().any(|s| s.playing && !s.exe.is_empty() && s.exe.to_lowercase() != own))
+}
+
 fn sessions(d: &IMMDevice) -> Vec<Session> {
     let mut out: Vec<Session> = vec![];
     for (c, v, exe) in controls(d).unwrap_or_default() {
