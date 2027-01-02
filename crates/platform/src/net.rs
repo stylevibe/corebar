@@ -63,8 +63,8 @@ pub struct Net {
     pub dialing: Option<(String, bool)>,
     pub networks: Vec<Wifi>,
     pub scanning: bool,
-    /// Windows will not list nearby networks without location access. Saved
-    /// networks and the one in use are still shown.
+    /// Windows will not list nearby networks without location access. Only
+    /// the one in use is shown then; saved networks do not clutter the list.
     pub blocked: bool,
     /// The network that is being joined right now.
     pub joining: Option<String>,
@@ -129,9 +129,14 @@ impl Seen {
         self.0.extend(list.into_iter().map(|e| (e.wifi.ssid.clone(), (now, e))));
         self.0.retain(|_, (at, _)| now.duration_since(*at) < KEEP);
         let mut out: Vec<Wifi> = self.0.values().map(|(_, e)| e.wifi.clone()).collect();
-        // The one in use first, then those that are saved, then the strongest.
-        out.sort_by(|a, b| (!a.connected, !a.known, b.signal, &a.ssid).cmp(&(!b.connected, !b.known, a.signal, &b.ssid)));
+        // The one in use first, then the strongest available.
+        out.sort_by(|a, b| (!a.connected, b.signal, &a.ssid).cmp(&(!b.connected, a.signal, &b.ssid)));
         out
+    }
+    /// Show exactly this list, dropping anything remembered from earlier scans.
+    fn replace(&mut self, list: Vec<Entry>, now: Instant) -> Vec<Wifi> {
+        self.0.clear();
+        self.update(list, now)
     }
     /// It may be missing from the next list, and then stays as it is here.
     fn forgotten(&mut self, ssid: &str) {
@@ -303,14 +308,13 @@ impl Wlan {
         match self.entries() {
             Ok(l) if !l.is_empty() => (net.networks, net.blocked) = (seen.update(l, Instant::now()), false),
             // Windows 11 withholds the nearby list until location access is allowed
-            // for desktop apps, and netsh is refused the same way. Saved networks
-            // and the one in use need no location, so those still show.
+            // for desktop apps, and netsh is refused the same way. There is no
+            // legitimate route around that consent check, so only networks a
+            // scan actually returned, plus the one in use, are shown. Saved
+            // networks that are not available never clutter the list.
             other => {
                 net.blocked = matches!(other, Err(e) if e == ERROR_ACCESS_DENIED.0);
-                let l = self.fallback_entries();
-                if !l.is_empty() {
-                    net.networks = seen.update(l, Instant::now());
-                }
+                net.networks = seen.replace(self.fallback_entries(), Instant::now());
             }
         }
     }
@@ -350,8 +354,8 @@ impl Wlan {
             }
         }
         let current = netsh(&["wlan", "show", "interfaces"]).and_then(|t| parse_current(&t)).or_else(connected_now);
-        // With location off both of these are refused on Windows 11; the saved
-        // networks above are what is left, and they are enough to join again.
+        // With location off both of these are refused on Windows 11. Profiles
+        // above only mark an available network as known; they are not rows.
         let mut text = netsh(&["wlan", "show", "networks", "mode=bssid"]).unwrap_or_default();
         if !text.contains("SSID") {
             text = netsh(&["wlan", "show", "networks"]).unwrap_or_default();
@@ -633,17 +637,6 @@ fn parse_networks(text: &str, profiles: &[String], current: Option<&(String, Str
         }
     }
     flush(&mut out, &ssid, &auth, &encryption, signal);
-    // Saved networks show even when the nearby list was refused: joining one
-    // again is most of what the page is for. Signal 0 means not seen nearby.
-    for name in profiles {
-        if !out.iter().any(|o| &o.wifi.ssid == name) {
-            out.push(Entry {
-                wifi: Wifi { ssid: name.clone(), signal: 0, secure: true, known: true, connected: false, profile: name.clone() },
-                auth: DOT11_AUTH_ALGO_RSNA_PSK,
-                cipher: DOT11_CIPHER_ALGO_CCMP,
-            });
-        }
-    }
     if let Some((name, profile, sig)) = current {
         match out.iter_mut().find(|o| &o.wifi.ssid == name) {
             Some(o) => {
@@ -1132,18 +1125,18 @@ mod tests {
         let current = parse_current("    Name                   : Wi-Fi\n    SSID                   : Home Net\n    BSSID                  : aa:bb:cc:dd:ee:ff\n    State                  : connected\n    Signal                 : 88%\n    Profile                : Home Net\n");
         let list = parse_networks(text, &profiles, current.as_ref());
         let got: Vec<_> = list.iter().map(|e| (e.wifi.ssid.as_str(), e.wifi.signal, e.wifi.secure, e.wifi.known, e.wifi.connected)).collect();
-        assert_eq!(got, [("Home Net", 88, true, true, true), ("Cafe: Guest", 60, false, false, false), ("Office", 70, true, false, false), ("Old Place", 0, true, true, false)]);
+        assert_eq!(got, [("Home Net", 88, true, true, true), ("Cafe: Guest", 60, false, false, false), ("Office", 70, true, false, false)]);
         assert_eq!(list[0].auth, DOT11_AUTH_ALGO_RSNA_PSK);
         assert_eq!(list[1].auth, DOT11_AUTH_ALGO_80211_OPEN);
         assert_eq!(list[2].auth, DOT11_AUTH_ALGO_WPA3_SAE);
         // Nothing visible and nothing connected stays empty, so the panel can say so plainly.
         assert!(parse_networks("There are 0 networks currently visible.", &[], None).is_empty());
-        // The nearby list refused, as Windows 11 does with location off: the
-        // saved networks and the one in use still show, so they can be joined.
+        // The nearby list refused, as Windows 11 does with location off: only
+        // the one in use shows. Saved networks do not clutter the list.
         let denied = "Network shell commands need location permission to access WLAN information.\nAccess is denied.";
         let list = parse_networks(denied, &profiles, current.as_ref());
         let got: Vec<_> = list.iter().map(|e| (e.wifi.ssid.as_str(), e.wifi.known, e.wifi.connected)).collect();
-        assert_eq!(got, [("Home Net", true, true), ("Old Place", true, false)]);
+        assert_eq!(got, [("Home Net", true, true)]);
         // And with nothing saved, the one in use alone still shows.
         let list = parse_networks(denied, &[], current.as_ref());
         assert_eq!(list.len(), 1);
